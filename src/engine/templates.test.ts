@@ -56,6 +56,18 @@ describe('templates', () => {
         }
       })
 
+      it('sets maxPerDayMin at least as long as its longest chunk, at defaults and extremes', () => {
+        for (const mode of ['default', 'min', 'max'] as const) {
+          const params: Record<string, number | string> = {}
+          for (const p of t.params) {
+            if (p.type === 'number' && mode !== 'default') params[p.key] = mode === 'min' ? p.min! : p.max!
+          }
+          const task = buildFromTemplate(t.id, params, ctx)
+          const longest = Math.max(...task.chunks.map((c) => c.estMin))
+          expect(task.maxPerDayMin, `${t.id} ${mode}`).toBeGreaterThanOrEqual(longest)
+        }
+      })
+
       it('has clean titles and unique ids', () => {
         const task = buildFromTemplate(t.id, {}, ctx)
         const ids = [task.id, ...task.chunks.map((c) => c.id)]
@@ -64,6 +76,26 @@ describe('templates', () => {
       })
     })
   }
+
+  it('maxPerDayMin base limits per template', () => {
+    const lim = (id: string, params: Record<string, number | string> = {}) => buildFromTemplate(id, params, ctx).maxPerDayMin
+    expect(lim('essay')).toBe(90)
+    expect(lim('math-final')).toBe(90)
+    expect(lim('exam')).toBe(60)
+    expect(lim('reading')).toBe(60)
+    expect(lim('problem-set')).toBe(60)
+    expect(lim('lab-report')).toBe(90)
+    expect(lim('project')).toBe(90)
+    expect(lim('presentation', { minutes: 10 })).toBe(60)
+    expect(lim('presentation', { minutes: 60 })).toBe(80) // run-through is 80m, so the limit is raised to it
+  })
+
+  it('vocab maxPerDayMin is one set plus its review', () => {
+    // 100 words in sets of 20: learn 30 + review 30 (capped) = 60; later sets review at most 30
+    const task = buildFromTemplate('vocab', { words: 100, setSize: 20 }, ctx)
+    const pairs = [0, 2, 4, 6, 8].map((i) => task.chunks[i].estMin + task.chunks[i + 1].estMin)
+    expect(task.maxPerDayMin).toBe(Math.max(...pairs))
+  })
 
   it('uses ctx title and course', () => {
     const task = buildFromTemplate('essay', {}, { ...ctx, title: 'Hamlet essay', courseId: 'c1' })

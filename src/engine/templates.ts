@@ -110,6 +110,19 @@ const PROJECT_PLAN = 30 // breaking the project into steps and listing materials
 const PROJECT_WRAP = 30 // final check, formatting and submitting: 30 min
 const PROJECT_SESSION = 40 // aim for 40 min work sessions, under the 45 min cap
 
+// Most minutes of one task planned on a single day. Raised to the longest chunk when needed.
+const MAX_PER_DAY: Record<string, number> = {
+  essay: 90, // two to three focused sittings of drafting or research
+  // vocab: one set plus its review (computed from the chunks, see vocabSetPlusReview)
+  'math-final': 90, // a timed practice exam alone is 90 min
+  exam: 60, // an hour of review and quizzing, then rest
+  reading: 60, // an hour of reading a day before attention drops
+  'problem-set': 60, // an hour of problems a day
+  'lab-report': 90, // data, analysis and a writing part in one day
+  presentation: 60, // an hour a day; a run-through may need more (raised to the longest chunk)
+  project: 90, // two work sessions a day
+}
+
 // ---------- Template definitions ----------
 
 const num = (
@@ -438,6 +451,20 @@ const BUILDERS: Record<string, (p: Record<string, number | string>) => Spec[]> =
   project,
 }
 
+/** Vocab: one learn set plus its review (so a set a day, two when there is room). */
+function vocabSetPlusReview(specs: Spec[]): number {
+  let best = 0
+  for (let i = 0; i + 1 < specs.length; i += 2) {
+    if (specs[i].title.startsWith('Learn set')) best = Math.max(best, specs[i].estMin + specs[i + 1].estMin)
+  }
+  return best
+}
+
+function maxPerDayFor(templateId: string, specs: Spec[]): number {
+  const base = templateId === 'vocab' ? vocabSetPlusReview(specs) : MAX_PER_DAY[templateId]
+  return Math.max(base, ...specs.map((s) => s.estMin))
+}
+
 function specsFor(templateId: string, params: Record<string, number | string>): { t: Template; specs: Spec[] } {
   const t = findTemplate(templateId)
   const specs = BUILDERS[t.id](resolveParams(t, params))
@@ -462,6 +489,7 @@ export function buildFromTemplate(
     originalDue: ctx.due,
     chunks,
     source: { type: 'template', templateId: t.id },
+    maxPerDayMin: maxPerDayFor(t.id, specs),
     createdOn: ctx.today,
   }
 }

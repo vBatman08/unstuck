@@ -12,7 +12,8 @@ import type {
   Schedule,
   Task,
 } from '../types'
-import { addDays, addMinutes, at, dateOf, daysBetween, fmtClock, fmtDue, fmtMin, fmtRelDay } from './time'
+import { pushedDaysInRow, uncheckedHomework } from './schedule'
+import { addDays, addMinutes, at, dateOf, daysBetween, fmtClock, fmtDate, fmtDue, fmtMin, fmtRelDay } from './time'
 
 const MAX_MESSAGES = 4
 const LEVEL_ORDER: Record<CoachMessage['level'], number> = { critical: 0, warn: 1, ahead: 2, info: 3 }
@@ -68,23 +69,26 @@ function collect(state: AppState, schedule: Schedule): Entry[] {
   const yesterday = addDays(today, -1)
   const out: Entry[] = []
   const todayPlan = schedule.days.find((d) => d.date === today)
+  const ended = todayPlan?.ended === true
 
+  // Unfinished, un-cut tasks. A test whose time has passed is dropped: it gets no message.
   const open: Task[] = state.tasks.filter((t) => {
     const st = schedule.tasks[t.id]
-    return !t.cut && st !== undefined && !st.done
+    return !t.cut && st !== undefined && !st.done && !st.passed
   })
+  const workRemains = open.some((t) => schedule.tasks[t.id].remainingMin > 0)
+  const anyShort = open.some((t) => schedule.tasks[t.id].shortfallMin > 0)
 
-  // Doesn't fit.
+  // Overdue, runs late, doesn't fit.
   for (const task of open) {
     const st = schedule.tasks[task.id]
-    if (st.shortfallMin <= 0) continue
-    if (st.minutesToDue <= 0) {
+    if (st.overdue || (st.shortfallMin > 0 && st.minutesToDue <= 0)) {
       out.push({
         sortKey: task.due,
         msg: {
           id: `unfit:${task.id}`,
           level: 'critical',
-          text: `${task.title} was due ${fmtDue(task.due)}. ${fmtMin(st.remainingMin)} of it is still open. Move the due date or cut it.`,
+          text: `${task.title} was due ${fmtDue(task.due)}. ${fmtMin(st.remainingMin)} of it is still open. It's first in line today.`,
           actions: [
             { type: 'openTask', taskId: task.id, label: 'Move the due date' },
             { type: 'cutTask', taskId: task.id, label: `Cut ${task.title}` },
@@ -93,25 +97,28 @@ function collect(state: AppState, schedule: Schedule): Entry[] {
       })
       continue
     }
+    if (st.shortfallMin <= 0) continue
     const addMin = roundUp30(st.shortfallMin)
     const day = lastDayBefore(task.due, today)
+    const text =
+      task.kind === 'test'
+        ? `${task.title} doesn't fit before ${fmtDue(task.due)}. You're ${fmtMin(st.shortfallMin)} short. Add ${fmtMin(addMin)} ${byDay(day, today)} or cut something.`
+        : `${task.title} runs ${fmtMin(st.shortfallMin)} past its ${fmtDue(task.due)} deadline. Add ${fmtMin(addMin)} ${byDay(day, today)} or cut something.`
     out.push({
       sortKey: task.due,
-      msg: {
-        id: `unfit:${task.id}`,
-        level: 'critical',
-        text: `${task.title} doesn't fit before ${fmtDue(task.due)}. You're ${fmtMin(st.shortfallMin)} short. Add ${fmtMin(addMin)} ${byDay(day, today)} or cut something.`,
-        actions: [addTimeAction(day, addMin, today), cutListAction()],
-      },
+      msg: { id: `unfit:${task.id}`, level: 'critical', text, actions: [addTimeAction(day, addMin, today), cutListAction()] },
     })
   }
 
   // Pushing too much.
-  if (schedule.pushedThisWeekMin >= 120) {
+  if (schedule.pushedLast3DaysMin >= 45) {
+    const level: CoachMessage['level'] = schedule.pushedLast3DaysMin >= 150 ? 'critical' : 'warn'
     const tight = open
       .filter((t) => {
-        const b = schedule.tasks[t.id].bufferDays
-        return b !== undefined && b <= 1
+        const st = schedule.tasks[t.id]
+        const b = st.bufferDays
+        // A negative buffer means the work ends after the deadline: not "ends the day of".
+        return b !== undefined && b >= 0 && b <= 1
       })
       .sort((a, b) => (a.due < b.due ? -1 : a.due > b.due ? 1 : 0))
     const task = tight[0]
@@ -124,12 +131,55 @@ function collect(state: AppState, schedule: Schedule): Entry[] {
         sortKey: task.due,
         msg: {
           id: 'pushed',
-          level: 'warn',
+          level,
           text: `You've pushed ${fmtMin(schedule.pushedThisWeekMin)} this week. ${task.title} now ends ${when} ${what}. Add 1h ${onDay(day, today)} or cut something.`,
           actions: [addTimeAction(day, 60, today), cutListAction()],
         },
       })
+    } else if (!anyShort && schedule.lastDeadline !== undefined) {
+      // When something is short, the critical unfit message already covers it.
+      out.push({
+        sortKey: `${schedule.lastDeadline}T23:59`,
+        msg: {
+          id: 'pushed',
+          level,
+          text: `You've pushed ${fmtMin(schedule.pushedLast3DaysMin)} in the last 3 days. The plan absorbed it. That leaves ${fmtMin(schedule.totalFreeMin)} of slack before ${fmtDate(schedule.lastDeadline)}.`,
+          actions: [addTimeAction(today, 30, today), addTimeAction(today, 60, today)],
+        },
+      })
     }
+  }
+
+  // Stuck: pushed several days running.
+  for (const task of open) {
+    const st = schedule.tasks[task.id]
+    if (st.remainingMin <= 0) continue
+    const first = task.chunks.find((c) => !c.done)
+    if (!first) continue
+    const n = pushedDaysInRow(state, task.id, today)
+    if (n < 2) continue
+    out.push({
+      sortKey: task.due,
+      msg: {
+        id: `stuck:${task.id}`,
+        level: 'warn',
+        text: `${task.title} has been pushed ${n} days in a row. Start with just the first 15 minutes.`,
+        actions: [{ type: 'startSmall', taskId: task.id, chunkId: first.id, minutes: 15, label: 'Start 15 minutes' }],
+      },
+    })
+  }
+
+  // Behind the clock.
+  if (!ended && schedule.behindClockMin > 0) {
+    out.push({
+      sortKey: `${today}T23:59`,
+      msg: {
+        id: 'behind',
+        level: 'warn',
+        text: `${fmtMin(schedule.behindClockMin)} of today's plan was set for earlier today. Keep going, or end the day and it moves to your next free time and counts as pushed.`,
+        actions: [addTimeAction(today, 30, today), { type: 'endDay', label: 'End today' }],
+      },
+    })
   }
 
   // Tight.
@@ -145,6 +195,23 @@ function collect(state: AppState, schedule: Schedule): Entry[] {
         level: 'warn',
         text: `${task.title} fits with ${fmtMin(st.slackMin)} to spare. Anything pushed from here goes past the deadline.`,
         actions: [addTimeAction(lastDayBefore(task.due, today), 30, today), cutListAction()],
+      },
+    })
+  }
+
+  // Low slack: nothing is short, but little free time is left.
+  if (!anyShort && workRemains && schedule.lastDeadline !== undefined && schedule.totalFreeMin < 120) {
+    const last = schedule.lastDeadline
+    const candidates = schedule.days.filter((d) => d.date >= today && d.date < last && !(d.date === today && ended))
+    let best: DayPlan | undefined = candidates[0]
+    for (const d of candidates) if (best && d.plannedMin < best.plannedMin) best = d
+    out.push({
+      sortKey: `${last}T23:59`,
+      msg: {
+        id: 'low-slack',
+        level: 'warn',
+        text: `Only ${fmtMin(schedule.totalFreeMin)} of unplanned time left before ${fmtDate(last)}. One missed day pushes something late.`,
+        actions: [addTimeAction(best ? best.date : today, 30, today)],
       },
     })
   }
@@ -165,6 +232,7 @@ function collect(state: AppState, schedule: Schedule): Entry[] {
   }
 
   // Ahead: a real buffer, work remaining, and time logged on it today or yesterday.
+  let hasAhead = false
   for (const task of open) {
     const st = schedule.tasks[task.id]
     if (st.remainingMin <= 0 || st.bufferDays === undefined || st.bufferDays < 2) continue
@@ -173,6 +241,7 @@ function collect(state: AppState, schedule: Schedule): Entry[] {
       (w) => w.chunkId !== undefined && chunkIds.has(w.chunkId) && w.minutes > 0 && (w.date === today || w.date === yesterday),
     )
     if (!recent) continue
+    hasAhead = true
     out.push({
       sortKey: task.due,
       msg: {
@@ -184,12 +253,19 @@ function collect(state: AppState, schedule: Schedule): Entry[] {
     })
   }
 
-  // Day done / nothing planned.
-  if (todayPlan) {
+  // Day ended / day done / nothing planned.
+  let hasDayDone = false
+  if (todayPlan && ended) {
+    out.push({
+      sortKey: `${today}T23:59`,
+      msg: { id: 'day-ended', level: 'info', text: 'Today is closed. What was left moved to the next free time.', actions: [] },
+    })
+  } else if (todayPlan) {
     const planned = allocMinutes(todayPlan)
     const logged = state.workLog.filter((w) => w.date === today).reduce((s, w) => s + w.minutes, 0)
     if (planned === 0 && todayPlan.homeworkOverflowMin === 0) {
       if (logged > 0) {
+        hasDayDone = true
         out.push({
           sortKey: `${today}T23:59`,
           msg: { id: 'day-done', level: 'info', text: `Today's plan is done: ${fmtMin(logged)}.`, actions: [] },
@@ -211,6 +287,37 @@ function collect(state: AppState, schedule: Schedule): Entry[] {
         }
       }
     }
+  }
+
+  // Unchecked homework from earlier days.
+  const unchecked = uncheckedHomework(state, today).length
+  if (unchecked > 0) {
+    out.push({
+      sortKey: `${today}T23:59`,
+      msg: {
+        id: 'hw-unchecked',
+        level: 'info',
+        text:
+          unchecked === 1
+            ? '1 homework item from an earlier day is unchecked. Check it off or mark it as nothing assigned.'
+            : `${unchecked} homework items from earlier days are unchecked. Check them off or mark them as nothing assigned.`,
+        actions: [{ type: 'openEarlierHomework', label: unchecked === 1 ? 'Review it' : 'Review them' }],
+      },
+    })
+  }
+
+  // On track: nothing wrong, work remains, and no more specific good news is showing.
+  const hasAlert = out.some((e) => e.msg.level === 'critical' || e.msg.level === 'warn')
+  if (!hasAlert && workRemains && !hasAhead && !hasDayDone && schedule.lastDeadline !== undefined) {
+    out.push({
+      sortKey: `${today}T23:59`,
+      msg: {
+        id: 'on-track',
+        level: 'info',
+        text: `On track. Everything fits with ${fmtMin(schedule.totalFreeMin)} to spare.`,
+        actions: [],
+      },
+    })
   }
 
   return out
@@ -251,6 +358,7 @@ export function buildReminders(state: AppState, schedule: Schedule, now: ISODate
   if (blockStart) {
     for (const day of schedule.days) {
       if (day.date !== today && day.date !== tomorrow) continue
+      if (day.ended) continue
       for (const pb of day.blocks) {
         if (pb.allocations.length === 0) continue
         const start = at(day.date, pb.block.start)
@@ -273,8 +381,9 @@ export function buildReminders(state: AppState, schedule: Schedule, now: ISODate
 
   if (fallingBehind) {
     const todayPlan = schedule.days.find((d) => d.date === today)
-    const unchecked = allocMinutes(todayPlan)
-    if (todayPlan && unchecked > 0 && todayPlan.blocks.length > 0) {
+    const planned = allocMinutes(todayPlan)
+    const unchecked = planned > 0 ? planned : schedule.behindClockMin
+    if (todayPlan && !todayPlan.ended && unchecked > 0 && todayPlan.blocks.length > 0) {
       let end = ''
       for (const pb of todayPlan.blocks) {
         const e = addMinutes(at(today, pb.block.start), pb.block.minutes)
@@ -309,10 +418,7 @@ export function shouldShowSupportAsk(state: AppState, schedule: Schedule): boole
   if (state.settings.supportAskShown) return false
 
   // Nothing critical.
-  for (const t of state.tasks) {
-    const st = schedule.tasks[t.id]
-    if (!t.cut && st && !st.done && st.shortfallMin > 0) return false
-  }
+  if (collect(state, schedule).some((e) => e.msg.level === 'critical')) return false
 
   // Never while today's plan is unfinished.
   const todayPlan = schedule.days.find((d) => d.date === schedule.today)

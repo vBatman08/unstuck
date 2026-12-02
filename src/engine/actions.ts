@@ -13,6 +13,7 @@ import type {
   ISODateTime,
   Settings,
   Task,
+  TaskKind,
   TimeBlock,
   WeeklyBlock,
 } from '../types'
@@ -108,7 +109,10 @@ export function deleteCourse(state: AppState, p: { id: string }): AppState {
 // ---------- tasks and chunks ----------
 
 export function addTasks(state: AppState, tasks: Task[]): AppState {
-  return syncLogged({ ...state, tasks: [...state.tasks, ...tasks] })
+  const filled = tasks.map((t) =>
+    t.source.type === 'manual' && t.maxPerDayMin === undefined ? { ...t, maxPerDayMin: defaultMaxPerDay(t.kind) } : t,
+  )
+  return syncLogged({ ...state, tasks: [...state.tasks, ...filled] })
 }
 
 export function updateTask(state: AppState, p: { id: string; patch: Partial<Omit<Task, 'id' | 'chunks'>> }): AppState {
@@ -210,6 +214,92 @@ export function needMoreTime(state: AppState, p: { chunkId: string; minutes: num
   return mapChunk(state, p.chunkId, (c) => ({ ...c, estMin: c.estMin + minutes }))
 }
 
+/** "Not today -> tomorrow" for a whole task. Records what was planned for it today once per day. */
+export function pushTask(state: AppState, p: { taskId: string; today: ISODate; minutes: number }): AppState {
+  const task = state.tasks.find((t) => t.id === p.taskId)
+  if (!task) return state
+  const first = task.chunks.find((c) => !c.done)
+  if (!first) return state
+  const tomorrow = addDays(p.today, 1)
+  const startOn = task.startOn !== undefined && task.startOn >= tomorrow ? task.startOn : tomorrow
+  const next = mapTask(state, p.taskId, (t) => (t.startOn === startOn ? t : { ...t, startOn }))
+  const minutes = Math.round(p.minutes)
+  const ids = new Set(task.chunks.map((c) => c.id))
+  const already = state.pushLog.some(
+    (e) => e.reason === 'manual' && e.date === p.today && e.chunkId !== undefined && ids.has(e.chunkId),
+  )
+  if (already || minutes <= 0) return next
+  return { ...next, pushLog: [...next.pushLog, { date: p.today, minutes, chunkId: first.id, reason: 'manual' }] }
+}
+
+/** Marks every unfinished chunk done on `date`. Logs no time. */
+export function finishTask(state: AppState, p: { taskId: string; date: ISODate }): AppState {
+  const task = state.tasks.find((t) => t.id === p.taskId)
+  if (!task || task.chunks.every((c) => c.done)) return state
+  return mapTask(state, p.taskId, (t) => ({
+    ...t,
+    chunks: t.chunks.map((c) => (c.done ? c : { ...c, done: true, doneOn: p.date })),
+  }))
+}
+
+/** Un-finishes chunks that still have estimated time left; if none, reopens the last chunk with 15m more. */
+export function reopenTask(state: AppState, p: { taskId: string }): AppState {
+  const task = state.tasks.find((t) => t.id === p.taskId)
+  if (!task || !task.chunks.some((c) => c.done)) return state
+  const reopen = (c: Chunk): Chunk => {
+    const { doneOn: _drop, ...rest } = c
+    return { ...rest, done: false }
+  }
+  const withTime = task.chunks.some((c) => c.done && remaining(c) > 0)
+  const lastId = task.chunks[task.chunks.length - 1].id
+  return syncLogged(
+    mapTask(state, p.taskId, (t) => ({
+      ...t,
+      chunks: t.chunks.map((c) => {
+        if (!c.done) return c
+        if (withTime) return remaining(c) > 0 ? reopen(c) : c
+        return c.id === lastId ? { ...reopen(c), estMin: c.loggedMin + 15 } : c
+      }),
+    })),
+  )
+}
+
+/** Removes one day's logged time for a chunk and/or a homework check-off. */
+export function undoWork(
+  state: AppState,
+  p: { date: ISODate; chunkId?: string; homeworkCourseId?: string },
+): AppState {
+  let next = state
+  if (p.chunkId !== undefined) {
+    const chunkId = p.chunkId
+    const found = findChunk(next, chunkId)
+    if (found) {
+      next = { ...next, workLog: next.workLog.filter((w) => !(w.chunkId === chunkId && w.date === p.date)) }
+      if (found.chunk.done && found.chunk.doneOn === p.date) {
+        next = mapChunk(next, chunkId, (c) => {
+          const { doneOn: _drop, ...rest } = c
+          return { ...rest, done: false }
+        })
+      }
+      next = syncLogged(next)
+    }
+  }
+  if (p.homeworkCourseId !== undefined) next = withoutHomework(next, p.homeworkCourseId, p.date)
+  return next
+}
+
+// ---------- the day ----------
+
+export function endDay(state: AppState, p: { date: ISODate }): AppState {
+  return state.endedDay === p.date ? state : { ...state, endedDay: p.date }
+}
+
+export function resumeDay(state: AppState, _payload?: void): AppState {
+  if (state.endedDay === undefined) return state
+  const { endedDay: _drop, ...rest } = state
+  return rest
+}
+
 // ---------- homework ----------
 
 function withoutHomework(state: AppState, courseId: string, date: ISODate): AppState {
@@ -255,6 +345,13 @@ export function skipHomework(state: AppState, p: { courseId: string; date: ISODa
           ]
         : base.pushLog,
   }
+}
+
+/** "Nothing assigned": checks the day off with 0 minutes and no push. Works for earlier dates too. */
+export function noHomework(state: AppState, p: { courseId: string; date: ISODate }): AppState {
+  if (!state.courses.some((c) => c.id === p.courseId)) return state
+  const base = withoutHomework(state, p.courseId, p.date)
+  return { ...base, homeworkDone: [...base.homeworkDone, { date: p.date, courseId: p.courseId, loggedMin: 0 }] }
 }
 
 // ---------- blocks ----------
@@ -349,6 +446,20 @@ export function quickAddTime(state: AppState, p: { date: ISODate; minutes: numbe
   return setDay(state, p.date, [{ id: newId(), date: p.date, ...f }])
 }
 
+/** The "-30m" button: shrinks the day's last block, removing it when it reaches 0. */
+export function removeTime(state: AppState, p: { date: ISODate; minutes: number }): AppState {
+  const cut = Math.round(p.minutes)
+  const blocks = blocksOf(state, p.date)
+  if (cut <= 0 || blocks.length === 0) return state
+  const last = [...blocks].sort(byStart)[blocks.length - 1]
+  const left = last.minutes - cut
+  return setDay(
+    state,
+    p.date,
+    left > 0 ? blocks.map((b) => (b.id === last.id ? { ...b, minutes: left } : b)) : blocks.filter((b) => b.id !== last.id),
+  )
+}
+
 export function addWeeklyBlock(
   state: AppState,
   p: { weekday: number; start: ClockTime; minutes: number; id?: string },
@@ -384,6 +495,11 @@ export function removeWeeklyBlock(state: AppState, p: { id: string }): AppState 
 
 // ---------- import and calendars ----------
 
+/** Most minutes per day planned for a new task of this kind. */
+export function defaultMaxPerDay(kind: TaskKind): number {
+  return kind === 'project' ? 90 : 60
+}
+
 export function confirmImport(
   state: AppState,
   p: { candidates: ImportCandidate[]; courseMap: Record<string, string>; today: ISODate },
@@ -411,6 +527,7 @@ export function confirmImport(
       originalDue: c.originalDue,
       chunks: chunksForEstimate(c.title, c.kind, c.estMin),
       source: { type: 'canvas', uid: c.uid },
+      maxPerDayMin: defaultMaxPerDay(c.kind),
       createdOn: p.today,
     }
     tasks = [...tasks, task]
@@ -507,15 +624,23 @@ export const reducers = {
   logChunkTime,
   uncompleteChunk,
   pushChunk,
+  pushTask,
+  finishTask,
+  reopenTask,
+  undoWork,
   needMoreTime,
   completeHomework,
   undoHomework,
   skipHomework,
+  noHomework,
+  endDay,
+  resumeDay,
   addBlock,
   updateBlock,
   removeBlock,
   resetDay,
   quickAddTime,
+  removeTime,
   addWeeklyBlock,
   updateWeeklyBlock,
   removeWeeklyBlock,
