@@ -124,3 +124,127 @@ step per screen. Touch targets ≥ 44px. Respect `prefers-reduced-motion` and
 `prefers-color-scheme`. Design tokens and shared components live in `src/ui/` (see
 `src/ui/README` comments in `tokens.css` once written). Keyboard accessible, labelled controls,
 visible focus.
+
+---
+
+# Revision 2 — match the original finals planner
+
+The user's original single-file planner is the reference for behaviour. Where this section
+disagrees with anything above, **this section wins**. `src/types.ts` already has the new fields.
+
+## Scheduler changes (`schedule.ts`)
+
+S1. **Per-task day limit and start date.** `Task.startOn`: nothing of the task is planned before
+that date. `Task.maxPerDayMin`: most minutes planned for that task on one day. A chunk is also
+never planned before any earlier chunk of the same task (a chunk's effective `notBefore` is the
+max of its own and all earlier chunks' `notBefore`), so chunks stay in order.
+
+S2. **Fill day by day, two passes per day** (this replaces rules 5-6's task-by-task shortcut).
+For each day in order, after homework is reserved:
+  - Pass 1: tasks in priority order (rule 5's order); each gets up to
+    `min(remaining, maxPerDayMin − alreadyPlacedToday)` from that day's free block time.
+  - Pass 2: same order, limit raised to `2 × maxPerDayMin`.
+  Free time left after pass 2 stays free. This front-loads work so slack sits at the end.
+  Minimum piece is **15 minutes** unless it is the task's whole remainder for the day's limit or
+  the chunk's whole remainder (was 10).
+
+S3. **Late work stays in the plan.** For `homework` and `project` tasks, time in a block that ends
+after the deadline may still be used; those allocations get `late: true`. Because priority is by
+due date, overdue work is first in line. `lateMin` = minutes placed late; `shortfallMin` =
+`lateMin` + minutes that could not be placed anywhere in the horizon; `overdue` = due ≤ now with
+work remaining. On a day, on-time candidates and late candidates are all in the one priority order.
+**Tests are different:** prep for a `test` is never placed after its deadline. Before the deadline
+the unplaceable remainder is `shortfallMin`. Once a test's due time has passed, the task is
+`passed: true`: not scheduled, not in the horizon, `shortfallMin` 0, excluded from every total.
+
+S4. **Lift the limit before reporting a shortfall.** After a full run, every task with
+`shortfallMin > 0` and a `maxPerDayMin` gets `capLifted: true` and the schedule is recomputed with
+no day limit for those tasks. Repeat until no new task is lifted (at most 4 runs).
+
+S5. **"I'm done for today".** If `state.endedDay === today`: today's blocks have `usableMin` 0, no
+allocations, no homework reservation or overflow, and `DayPlan.ended = true`. Everything re-plans
+onto later days. `rollover` must ignore `endedDay` when it works out what was planned on a past
+day (so work left when a day was ended counts as pushed).
+
+S6. **Clock layout.** Every `Allocation` has `start`: allocations are laid end to end through the
+block's free intervals (block minus merged busy intervals; for today, the first `logged today`
+minutes of the day's free time are already used up). `behindClockMin` = total minutes of today's
+allocations whose laid-out end is ≤ the time in `now` (0 if the day is ended).
+
+S7. **Totals.** `pushedLast3DaysMin` (today − 2 … today). `lastDeadline` = date of the latest due
+among unfinished, un-cut, un-passed tasks. `totalFreeMin` = sum of `freeMin` for days from today
+through `lastDeadline` (0 if there is none).
+
+S8. New pure helpers exported from `schedule.ts`:
+  - `uncheckedHomework(state, today): UncheckedHomework[]` — from `pushLog` rollover entries with
+    `homeworkCourseId` in the 7 days before today that have no `homeworkDone` entry for that
+    (date, course) and whose course still exists; newest first.
+  - `dayHistory(state, today): DayHistory[]` — one entry per past date that has any `workLog` or
+    `pushLog` entry, newest first; `taskId` looked up from `chunkId` when the chunk still exists.
+  - `pushedDaysInRow(state, taskId, today): number` — consecutive days ending yesterday on which
+    any chunk of the task has a `pushLog` entry (manual or rollover).
+
+## Reducer changes (`actions.ts`)
+
+- `endDay({ date })`, `resumeDay()`.
+- `noHomework({ courseId, date })`: "Nothing assigned". `HomeworkDone` with `loggedMin` 0, no
+  work log, **no** push entry. Works for earlier dates too (clears them from the unchecked list).
+  `completeHomework` likewise works for earlier dates.
+- `removeTime({ date, minutes })`: the −30m button. Shrinks the day's last block; removes it when
+  it reaches 0. Materialises weekly blocks first, like the other block edits.
+- `undoWork({ date, chunkId? , homeworkCourseId? })`: removes that date's work-log entries for the
+  chunk (recomputing `loggedMin`; clears `done`/`doneOn` if `doneOn === date`) or removes the
+  homework check-off for that date.
+- `finishTask({ taskId, date })`: marks every unfinished chunk done (`doneOn = date`, logs nothing
+  extra). `reopenTask({ taskId })`: un-finishes chunks that still have estimated time left; if
+  none do, the last chunk is reopened with `estMin = loggedMin + 15`.
+- `pushTask({ taskId, today, minutes })`: "Not today → tomorrow". Sets `startOn` to tomorrow (if
+  it is earlier) and appends one manual `PushEntry` of `minutes` (what was planned for it today)
+  against the task's first unfinished chunk; pushing the same task twice on one day records once.
+  If `due` is before the new `startOn` date, leave `due` alone (the coach will say it is late).
+- `confirmImport` and manual creation set `maxPerDayMin` when the caller did not: homework 60,
+  project 90, test 60. Export `defaultMaxPerDay(kind)` from `bulk.ts`... no: bulk.ts is not yours;
+  export it from `actions.ts`.
+
+## Template changes (`templates.ts`)
+
+Every built task sets `maxPerDayMin`, with a comment for each: vocab = one set plus its review
+(so a set a day, two when there is room); essay 90; math-final 90 (a timed practice exam alone may
+exceed it: set the limit to at least the longest chunk); exam 60; reading 60; problem-set 60;
+lab-report 90; presentation 60; project 90.
+
+## Coach changes (`messages.ts`)
+
+Keep everything already there unless listed. Same tone rules. Cap stays at 4.
+
+- **Runs late** (`critical`, id `unfit:<taskId>`, homework/project not yet due but `lateMin > 0`
+  or unplaced): `Econ project runs 1h 30m past its Thu 9:00am deadline. Add 1h 30m by Wed or cut something.`
+  Tests keep the "doesn't fit before" wording.
+- **Overdue** (already exists): now ends with `It's first in line today.` in place of telling the
+  user to move the date first: `Old lab was due Sat 5:00pm. 1h of it is still open. It's first in line today.`
+  Actions: `openTask` ("Move the due date"), `cutTask`.
+- **Passed tests** produce no message.
+- **Pushed** (id `pushed`): fires when `pushedLast3DaysMin ≥ 45`; level `critical` at ≥ 150,
+  otherwise `warn`. If some unfinished task has `bufferDays ≤ 1`, keep the existing sentence
+  (`You've pushed 4h this week. Calc review now ends the night before the test. Add 1h on Sun or cut something.`)
+  and its actions. Otherwise: `You've pushed 1h 15m in the last 3 days. The plan absorbed it. That leaves 3h 20m of slack before Fri Dec 18.`
+  with actions `Add 30m today` and `Add 1h today`.
+- **Stuck** (`warn`, id `stuck:<taskId>`): `pushedDaysInRow ≥ 2` and work remains:
+  `Econ draft has been pushed 3 days in a row. Start with just the first 15 minutes.`
+  Action: `startSmall` on the task's first unfinished chunk, 15 minutes, label `Start 15 minutes`.
+  (Import `pushedDaysInRow` and `uncheckedHomework` from `./schedule`; they exist by the time you test.
+  If they do not yet, write the tests against the documented behaviour using `state.pushLog` fixtures.)
+- **Behind the clock** (`warn`, id `behind`): `behindClockMin > 0`:
+  `45m of today's plan was set for earlier today. Keep going, or end the day and it moves to your next free time and counts as pushed.`
+  Actions: `addTime` today 30m, then `endDay` ("End today").
+- **Low slack** (`warn`, id `low-slack`): nothing is short, work remains, `totalFreeMin < 120`:
+  `Only 1h 10m of unplanned time left before Fri Dec 18. One missed day pushes something late.`
+  Action: `addTime` on the day from today with the fewest planned minutes before `lastDeadline`.
+- **Unchecked homework** (`info`, id `hw-unchecked`): `3 homework items from earlier days are unchecked. Check them off or mark them as nothing assigned.`
+  Action: `openEarlierHomework` ("Review them").
+- **On track** (`info`, id `on-track`): no critical or warn message, work remains, not replaced by
+  `ahead`/`day-done`: `On track. Everything fits with 3h 20m to spare.` (uses `totalFreeMin`).
+- **Day ended**: when today's `DayPlan.ended`, replace `day-done`/`nothing-today` with
+  `Today is closed. What was left moved to the next free time.` and no `behind` message.
+- `buildReminders`: no `blockStart` reminders on an ended day; `fallingBehind` reminder also when
+  `behindClockMin > 0` at the end of today's last block.

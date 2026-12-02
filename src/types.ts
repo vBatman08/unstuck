@@ -48,6 +48,10 @@ export interface Task {
   source: { type: 'manual' | 'template' | 'canvas'; uid?: string; templateId?: string; groupId?: string }
   /** Cut from the plan by the user: kept in the list but not scheduled. */
   cut?: boolean
+  /** Do not schedule any of this task before this date ("not today" moves it to tomorrow). */
+  startOn?: ISODate
+  /** Most minutes to plan for this task on one day ("max per sitting"). Undefined = no limit. */
+  maxPerDayMin?: number
   createdOn: ISODate
 }
 
@@ -141,6 +145,8 @@ export interface AppState {
   workLog: WorkLog[]
   homeworkDone: HomeworkDone[]
   pushLog: PushEntry[]
+  /** "I'm done for today": no more work is planned on this date. Ignored once the date has passed. */
+  endedDay?: ISODate
   /** Last date `rollover` ran for. */
   lastRolloverDate?: ISODate
   /** Canvas UIDs the user deleted in review, so re-imports do not bring them back. */
@@ -158,6 +164,10 @@ export interface Allocation {
   minutes: number
   /** True when this is only part of what is left on the chunk. */
   partial: boolean
+  /** Clock time this piece starts, laid out in order through the block's free time. */
+  start: ClockTime
+  /** Placed after the task's deadline (only homework/project work is ever placed late). */
+  late?: boolean
 }
 
 export interface PlannedBlock {
@@ -176,13 +186,23 @@ export interface DayPlan {
   freeMin: number
   /** Homework minutes that did not fit in this day's blocks. */
   homeworkOverflowMin: number
+  /** Today only: the user ended the day, so nothing is planned on it. */
+  ended?: boolean
 }
 
 export interface TaskStatus {
   taskId: string
   remainingMin: number
-  /** Minutes that cannot be placed before the deadline. 0 = fits. */
+  /** Minutes not done by the deadline: lateMin + minutes that could not be placed at all. 0 = fits. */
   shortfallMin: number
+  /** Minutes scheduled after the deadline (never for tests). */
+  lateMin: number
+  /** Deadline has passed with work remaining. Still scheduled, first in line (homework/project). */
+  overdue: boolean
+  /** A test whose time has passed: its leftover prep is dropped from the plan and from all totals. */
+  passed: boolean
+  /** The per-day limit was ignored for this task because it would not fit otherwise. */
+  capLifted: boolean
   /** Free usable minutes left before this deadline once everything due at or before it is placed. >= 0. */
   slackMin: number
   /** Day the last piece is scheduled. Undefined if nothing remains or nothing could be placed. */
@@ -200,7 +220,32 @@ export interface Schedule {
   tasks: Record<string, TaskStatus>
   /** Minutes pushed (manual + rollover) in the 7 days ending today. */
   pushedThisWeekMin: number
+  /** Minutes pushed in the 3 days ending today (today, yesterday, the day before). */
+  pushedLast3DaysMin: number
   totalShortfallMin: number
+  /** "Slack left": free minutes from today through the day of the last deadline. 0 when nothing is left to do. */
+  totalFreeMin: number
+  /** Date of the last deadline among unfinished work, if any. */
+  lastDeadline?: ISODate
+  /** Minutes of today's plan whose laid-out end time is already past `now`. 0 if the day is ended. */
+  behindClockMin: number
+}
+
+/** One past day, for the History view. */
+export interface DayHistory {
+  date: ISODate
+  doneMin: number
+  pushedMin: number
+  /** plannedMin = doneMin + pushedMin. */
+  plannedMin: number
+  pushed: { taskId?: string; chunkId?: string; homeworkCourseId?: string; minutes: number }[]
+}
+
+/** Daily homework from an earlier day that was never checked off or marked "nothing assigned". */
+export interface UncheckedHomework {
+  date: ISODate
+  courseId: string
+  minutes: number
 }
 
 // ---------- Coach messages ----------
@@ -210,6 +255,10 @@ export type FixAction =
   | { type: 'cutTask'; taskId: string; label: string }
   | { type: 'openCutList'; label: string }
   | { type: 'openTask'; taskId: string; label: string }
+  /** Open the focus view on this chunk with a short timer: "just the first 15 minutes". */
+  | { type: 'startSmall'; taskId: string; chunkId: string; minutes: number; label: string }
+  | { type: 'endDay'; label: string }
+  | { type: 'openEarlierHomework'; label: string }
 
 export interface CoachMessage {
   /** Stable id for de-duping / dismissing, e.g. 'unfit:<taskId>'. */
