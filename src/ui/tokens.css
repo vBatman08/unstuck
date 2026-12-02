@@ -1,0 +1,330 @@
+/*
+ * Design tokens. Everything visual comes from these custom properties.
+ *
+ * How to use:
+ *   - Never hard-code a colour, radius, spacing or font size in a component; use var(--token).
+ *   - Themes are selected by data-theme on <html> (set from settings.theme in App.tsx):
+ *       auto (follows the OS), light, dark              -> free for everyone
+ *       dusk, forest, paper, high-contrast              -> supporter thank-you themes, cosmetic only
+ *   - Text colours that sit on a coloured surface are paired: --critical on --critical-bg,
+ *     --accent on --bg, --on-accent on --accent, and so on. All pairs are >= 4.5:1.
+ *   - Course colours: var(--course-0) ... var(--course-7). Safe as TEXT or ICON colour on
+ *     --bg, --surface and --accent-soft (>= 4.5:1). Use a tinted background via
+ *     color-mix(in srgb, var(--course-N) 14%, var(--surface)).
+ *   - Coach levels (critical, warn, ahead, info) always come with an icon and a word in <Banner>,
+ *     so colour is never the only signal.
+ */
+
+/* ---------- Non-colour tokens (shared by every theme) ---------- */
+:root {
+  --font: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --font-display: var(--font);
+
+  --fs-sm: 0.9rem;
+  --fs-base: 1rem;
+  --fs-lg: 1.125rem;
+  --fs-xl: 1.375rem;
+  --fs-2xl: 1.75rem;
+  --lh: 1.5;
+  --lh-tight: 1.25;
+
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.5rem;
+  --space-6: 2rem;
+  --space-7: 3rem;
+  --space-8: 4rem;
+
+  --radius-sm: 8px;
+  --radius-md: 14px;
+  --radius-lg: 22px;
+  --radius-pill: 999px;
+
+  --border-w: 1px;
+  --tap: 44px;
+  --focus-w: 3px;
+
+  --shadow-1: 0 1px 2px rgb(0 0 0 / 0.06);
+  --shadow-sheet: 0 -6px 30px rgb(0 0 0 / 0.18);
+
+  --content-max: 42rem;
+  --rail-w: 15rem;
+  --tabbar-h: 4rem;
+  --gutter: var(--space-4);
+
+  --dur: 160ms;
+  --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+}
+
+@media (min-width: 900px) {
+  :root {
+    --gutter: var(--space-6);
+  }
+}
+
+/* ---------- Light (default; also theme 'light' and 'auto' in a light OS) ---------- */
+:root,
+:root[data-theme='light'],
+:root[data-theme='auto'] {
+  color-scheme: light;
+  --bg: #faf6f0;
+  --surface: #fffdf9;
+  --surface-2: #f2ebe0;
+  --border: #e3d9ca;
+  --control-border: #8c8070;
+  --text: #2b2622;
+  --text-muted: #675d52;
+  --accent: #a9461f;
+  --accent-hover: #8f3a18;
+  --accent-soft: #f6e3d8;
+  --on-accent: #ffffff;
+  --focus: #1d5fbf;
+  --overlay: rgb(43 38 34 / 0.45);
+
+  --critical: #a3261b;
+  --critical-bg: #fbe4df;
+  --warn: #8a5200;
+  --warn-bg: #fbecd0;
+  --ahead: #1f6b3a;
+  --ahead-bg: #dff0e1;
+  --info: #2a5a8a;
+  --info-bg: #e0ecf7;
+
+  --course-0: #b3402f;
+  --course-1: #9a5400;
+  --course-2: #656500;
+  --course-3: #2b7339;
+  --course-4: #0d6f74;
+  --course-5: #2c5fae;
+  --course-6: #6845b3;
+  --course-7: #a2386f;
+}
+
+/* ---------- Dark ---------- */
+@media (prefers-color-scheme: dark) {
+  :root[data-theme='auto'] {
+    color-scheme: dark;
+    --bg: #1b1815;
+    --surface: #26221e;
+    --surface-2: #14110f;
+    --border: #3a342e;
+    --control-border: #978d7e;
+    --text: #f2ece4;
+    --text-muted: #b8ada0;
+    --accent: #f0a27a;
+    --accent-hover: #f5b595;
+    --accent-soft: #3b2a20;
+    --on-accent: #1b1815;
+    --focus: #8fc0f0;
+    --overlay: rgb(0 0 0 / 0.6);
+
+    --critical: #ff9e91;
+    --critical-bg: #402320;
+    --warn: #f2c067;
+    --warn-bg: #3c2d12;
+    --ahead: #86d49b;
+    --ahead-bg: #1c3524;
+    --info: #8fc0f0;
+    --info-bg: #1c2f45;
+
+    --course-0: #f08a78;
+    --course-1: #e0a24a;
+    --course-2: #c4c45a;
+    --course-3: #6fcf86;
+    --course-4: #4fc8cc;
+    --course-5: #7aa7f0;
+    --course-6: #b79cf2;
+    --course-7: #ea8cc0;
+  }
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --bg: #1b1815;
+  --surface: #26221e;
+  --surface-2: #14110f;
+  --border: #3a342e;
+  --control-border: #978d7e;
+  --text: #f2ece4;
+  --text-muted: #b8ada0;
+  --accent: #f0a27a;
+  --accent-hover: #f5b595;
+  --accent-soft: #3b2a20;
+  --on-accent: #1b1815;
+  --focus: #8fc0f0;
+  --overlay: rgb(0 0 0 / 0.6);
+
+  --critical: #ff9e91;
+  --critical-bg: #402320;
+  --warn: #f2c067;
+  --warn-bg: #3c2d12;
+  --ahead: #86d49b;
+  --ahead-bg: #1c3524;
+  --info: #8fc0f0;
+  --info-bg: #1c2f45;
+
+  --course-0: #f08a78;
+  --course-1: #e0a24a;
+  --course-2: #c4c45a;
+  --course-3: #6fcf86;
+  --course-4: #4fc8cc;
+  --course-5: #7aa7f0;
+  --course-6: #b79cf2;
+  --course-7: #ea8cc0;
+}
+
+/* ---------- Supporter themes (cosmetic only) ---------- */
+
+/* Dusk: deep blue-violet, soft pink accent. */
+:root[data-theme='dusk'] {
+  color-scheme: dark;
+  --bg: #1d1b30;
+  --surface: #28253f;
+  --surface-2: #15132a;
+  --border: #3d3961;
+  --control-border: #8e89b8;
+  --text: #ece9fb;
+  --text-muted: #b5b0d6;
+  --accent: #f3a6c8;
+  --accent-hover: #f8bdd8;
+  --accent-soft: #3d2c4a;
+  --on-accent: #1d1b30;
+  --focus: #9ec8ff;
+  --overlay: rgb(8 6 24 / 0.65);
+
+  --critical: #ff9e91;
+  --critical-bg: #452633;
+  --warn: #f2c067;
+  --warn-bg: #3d3020;
+  --ahead: #86d49b;
+  --ahead-bg: #1f3a38;
+  --info: #9ec8ff;
+  --info-bg: #213459;
+
+  --course-0: #f08a78;
+  --course-1: #e0a24a;
+  --course-2: #c4c45a;
+  --course-3: #6fcf86;
+  --course-4: #4fc8cc;
+  --course-5: #7aa7f0;
+  --course-6: #b79cf2;
+  --course-7: #ea8cc0;
+}
+
+/* Forest: dark green, sage accent. */
+:root[data-theme='forest'] {
+  color-scheme: dark;
+  --bg: #141f19;
+  --surface: #1d2b23;
+  --surface-2: #0f1813;
+  --border: #33473b;
+  --control-border: #829d8b;
+  --text: #e8f1ea;
+  --text-muted: #a9bfb0;
+  --accent: #8fd19e;
+  --accent-hover: #aae0b6;
+  --accent-soft: #25402f;
+  --on-accent: #0f1813;
+  --focus: #9ec8ff;
+  --overlay: rgb(0 8 4 / 0.65);
+
+  --critical: #ff9e91;
+  --critical-bg: #3e2523;
+  --warn: #f2c067;
+  --warn-bg: #3a3017;
+  --ahead: #86d49b;
+  --ahead-bg: #1e3b2a;
+  --info: #8fc0f0;
+  --info-bg: #1d3447;
+
+  --course-0: #f08a78;
+  --course-1: #e0a24a;
+  --course-2: #c4c45a;
+  --course-3: #6fcf86;
+  --course-4: #4fc8cc;
+  --course-5: #7aa7f0;
+  --course-6: #b79cf2;
+  --course-7: #ea8cc0;
+}
+
+/* Paper: warm cream, ink-teal accent, serif type (system serif, no web fonts). */
+:root[data-theme='paper'] {
+  color-scheme: light;
+  --font: Charter, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+  --bg: #f4efe4;
+  --surface: #fbf8f0;
+  --surface-2: #e9e2d2;
+  --border: #d8cfba;
+  --control-border: #7d725b;
+  --text: #231f1a;
+  --text-muted: #5e5648;
+  --accent: #2f5d62;
+  --accent-hover: #234a4e;
+  --accent-soft: #dbe7e6;
+  --on-accent: #ffffff;
+  --focus: #1d5fbf;
+  --overlay: rgb(35 31 26 / 0.45);
+
+  --critical: #a3261b;
+  --critical-bg: #f8e1da;
+  --warn: #8a5200;
+  --warn-bg: #f7e8c8;
+  --ahead: #1f6b3a;
+  --ahead-bg: #deedd9;
+  --info: #2a5a8a;
+  --info-bg: #dde8f2;
+
+  --course-0: #a13828;
+  --course-1: #8c4c00;
+  --course-2: #656500;
+  --course-3: #2b7339;
+  --course-4: #0d6f74;
+  --course-5: #2c5fae;
+  --course-6: #6845b3;
+  --course-7: #a2386f;
+}
+
+/* High contrast: black and white, yellow accent, heavier borders. */
+:root[data-theme='high-contrast'] {
+  color-scheme: dark;
+  --border-w: 2px;
+  --focus-w: 4px;
+  --bg: #000000;
+  --surface: #0a0a0a;
+  --surface-2: #000000;
+  --border: #ffffff;
+  --control-border: #ffffff;
+  --text: #ffffff;
+  --text-muted: #e0e0e0;
+  --accent: #ffd60a;
+  --accent-hover: #ffe55c;
+  --accent-soft: #332b00;
+  --on-accent: #000000;
+  --focus: #5ec8ff;
+  --overlay: rgb(0 0 0 / 0.8);
+
+  --critical: #ff9e91;
+  --critical-bg: #2a0000;
+  --warn: #ffd60a;
+  --warn-bg: #2a2200;
+  --ahead: #7dff9e;
+  --ahead-bg: #002a0c;
+  --info: #7fd0ff;
+  --info-bg: #00182a;
+
+  --course-0: #ff9a8a;
+  --course-1: #ffbb55;
+  --course-2: #d6d655;
+  --course-3: #7dff9e;
+  --course-4: #55e0e6;
+  --course-5: #8ab4ff;
+  --course-6: #c4a8ff;
+  --course-7: #ff9ad0;
+}
