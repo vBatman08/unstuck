@@ -82,7 +82,7 @@ export function BusyImport() {
         </Text>
       ) : (
         <Stack gap={2}>
-          <Text>Open your Google, Apple or Outlook private iCal link in your browser. It downloads a file ending in .ics. Upload that file here. Study blocks will shrink around those events.</Text>
+          <Text>Open your Google, Apple or Outlook private iCal link in your browser. It downloads a file ending in .ics. If the link starts with webcal://, change that part to https:// first. Upload that file here. Study blocks will shrink around those events.</Text>
           <Text variant="small" muted>
             In Google Calendar the link is under Settings, your calendar, "Secret address in iCal format".
           </Text>
@@ -139,7 +139,14 @@ export function BusyImport() {
                         {busyId === f.id ? 'Refreshing...' : 'Refresh'}
                       </Button>
                     ) : (
-                      <FileButton label={RELAY || !f.url ? 'Refresh from file' : 'Upload a fresh .ics file'} accept=".ics,text/calendar,text/plain" onText={(t) => refresh(f, t)} onError={setError} />
+                      <>
+                        {!RELAY && f.url ? (
+                          <a className="u-btn u-btn--secondary" href={f.url.replace(/^webcal:/i, 'https:')} target="_blank" rel="noopener noreferrer">
+                            Open the saved link
+                          </a>
+                        ) : null}
+                        <FileButton label={RELAY || !f.url ? 'Refresh from file' : 'Upload a fresh .ics file'} accept=".ics,text/calendar,text/plain" onText={(t) => refresh(f, t)} onError={setError} />
+                      </>
                     )}
                     <Button variant="ghost" onClick={() => remove(f)}>
                       Remove

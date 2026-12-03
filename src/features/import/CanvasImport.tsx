@@ -107,12 +107,16 @@ export function CanvasImport() {
                 <Text variant="small" muted>
                   {feed.lastImported ? `Last checked ${fmtDue(feed.lastImported)}.` : 'Not checked yet.'} The link stays on this device.
                 </Text>
-                <div>
+                <div className={RELAY ? undefined : 'imp-actions'}>
                   {RELAY ? (
                     <Button icon={<RefreshCw aria-hidden="true" />} disabled={checking} onClick={() => void recheck()}>
                       {checking ? 'Checking...' : 'Check for new assignments'}
                     </Button>
                   ) : (
+                    <>
+                    <a className="u-btn u-btn--secondary" href={feed.url.replace(/^webcal:/i, 'https:')} target="_blank" rel="noopener noreferrer">
+                      Open the saved link
+                    </a>
                     <FileButton
                       label="Upload a fresh .ics file"
                       accept=".ics,text/calendar,text/plain"
@@ -123,11 +127,12 @@ export function CanvasImport() {
                       }}
                       onError={setError}
                     />
+                    </>
                   )}
                 </div>
                 {RELAY ? null : (
                   <Text variant="small" muted>
-                    Open the saved link in your browser. It downloads a new file ending in .ics. Upload that file here.
+                    Open the saved link. It downloads a new file ending in .ics. Upload that file here.
                   </Text>
                 )}
                 <div>
@@ -157,8 +162,7 @@ export function CanvasImport() {
             fileSteps={
               <Stack gap={2}>
                 <Text strong>Get your Canvas calendar file</Text>
-                <Text variant="small">Open your Canvas calendar feed link in your browser. It downloads a file ending in .ics. Upload that file here.</Text>
-                <Text variant="small" muted>In Canvas, open Calendar, choose Calendar Feed, and copy the link.</Text>
+                <Text variant="small">In Canvas, open Calendar, choose Calendar Feed, and copy the link. Open that link in your browser. It downloads a file ending in .ics. Upload that file here.</Text>
               </Stack>
             }
             help={

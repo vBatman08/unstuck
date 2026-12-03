@@ -24,7 +24,7 @@ unkind about the person.
 
 ## Run it on your computer
 
-Needs [Node.js](https://nodejs.org) 22 or newer.
+Needs [Node.js](https://nodejs.org) 22.12 or newer.
 
 ```bash
 npm install
