@@ -1,5 +1,6 @@
 // Route /privacy. Plain-English, short. Draft: not legally reviewed.
 import { CONTACT_EMAIL } from '../config'
+import { relayAvailable } from '../lib/fetchFeed'
 import '../features/settings/settings.css'
 import { Card, PageHeader, Stack } from '../ui'
 
@@ -13,10 +14,12 @@ const SECTIONS: { title: string; body: string[]; list?: boolean }[] = [
   },
   {
     title: 'What leaves your device',
-    body: [
-      'Only a calendar link you choose to paste. It goes through a relay so your browser can read the calendar. The relay does not store or log it.',
-      'Nothing else leaves your device. If you upload an .ics file instead, nothing is sent anywhere.',
-    ],
+    body: relayAvailable()
+      ? [
+          'Only a calendar link you choose to paste. It goes through a relay so your browser can read the calendar. The relay does not store or log it.',
+          'Nothing else leaves your device. If you upload an .ics file instead, nothing is sent anywhere.',
+        ]
+      : ['Nothing. Your data stays on this device, and calendar files you upload are read here and never sent anywhere.'],
   },
   {
     title: 'What we never do',

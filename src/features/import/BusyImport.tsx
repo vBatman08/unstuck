@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { RefreshCw } from 'lucide-react'
 import { busyEvents, parseIcs } from '../../engine/ics'
 import { addDays, dateOf, fmtDue, newId } from '../../engine/time'
-import { fetchFeed } from '../../lib/fetchFeed'
+import { fetchFeed, relayAvailable } from '../../lib/fetchFeed'
 import { useNow, useStore } from '../../store'
 import type { BusyEvent, CalendarFeed } from '../../types'
 import { Button, Card, SectionHeader, Stack, Text, TextInput, useToast } from '../../ui'
@@ -11,6 +11,7 @@ import { FeedSource } from './FeedSource'
 import { FileButton } from './FileButton'
 
 const DAYS = 120
+const RELAY = relayAvailable()
 const PRIVACY_LINE =
   'The link is kept on this device. Fetching it passes through our relay, which does not store or log it. Uploading the file instead involves no server.'
 const evWord = (n: number) => `${n} ${n === 1 ? 'event' : 'events'}`
@@ -75,9 +76,18 @@ export function BusyImport() {
   return (
     <Stack gap={4}>
       <SectionHeader title="Busy times from your calendar" />
-      <Text>
-        Paste a calendar's private iCal link (in Google Calendar: Settings, your calendar, "Secret address in iCal format"; Apple and Outlook have the same) or upload an .ics file. Study blocks will shrink around those events.
-      </Text>
+      {RELAY ? (
+        <Text>
+          Paste a calendar's private iCal link (in Google Calendar: Settings, your calendar, "Secret address in iCal format"; Apple and Outlook have the same) or upload an .ics file. Study blocks will shrink around those events.
+        </Text>
+      ) : (
+        <Stack gap={2}>
+          <Text>Open your Google, Apple or Outlook private iCal link in your browser. It downloads a file ending in .ics. Upload that file here. Study blocks will shrink around those events.</Text>
+          <Text variant="small" muted>
+            In Google Calendar the link is under Settings, your calendar, "Secret address in iCal format".
+          </Text>
+        </Stack>
+      )}
       {found ? (
         <Card>
           <Stack gap={3}>
@@ -99,6 +109,7 @@ export function BusyImport() {
           linkLabel="Calendar link"
           linkHint={PRIVACY_LINE}
           fetchLabel="Find events"
+          fileSteps={null}
           onLoaded={(text, url) => {
             const events = eventsFrom(text, 'preview')
             setError('')
@@ -123,12 +134,12 @@ export function BusyImport() {
                     {`${evWord(state.busy.filter((e) => e.calendarId === f.id).length)}. ${f.lastImported ? `Last refreshed ${fmtDue(f.lastImported)}` : 'Never refreshed'}`}
                   </Text>
                   <div className="imp-actions">
-                    {f.url ? (
+                    {f.url && RELAY ? (
                       <Button variant="secondary" icon={<RefreshCw aria-hidden="true" />} disabled={busyId === f.id} onClick={() => void refreshLink(f)}>
                         {busyId === f.id ? 'Refreshing...' : 'Refresh'}
                       </Button>
                     ) : (
-                      <FileButton label="Refresh from file" accept=".ics,text/calendar,text/plain" onText={(t) => refresh(f, t)} onError={setError} />
+                      <FileButton label={RELAY || !f.url ? 'Refresh from file' : 'Upload a fresh .ics file'} accept=".ics,text/calendar,text/plain" onText={(t) => refresh(f, t)} onError={setError} />
                     )}
                     <Button variant="ghost" onClick={() => remove(f)}>
                       Remove

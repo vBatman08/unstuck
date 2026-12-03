@@ -3,7 +3,7 @@
 import { useState } from 'react'
 import type { ReactNode } from 'react'
 import { Upload } from 'lucide-react'
-import { fetchFeed } from '../../lib/fetchFeed'
+import { fetchFeed, relayAvailable } from '../../lib/fetchFeed'
 import { Button, Stack, TextArea, TextInput } from '../../ui'
 import { FileButton } from './FileButton'
 
@@ -16,11 +16,13 @@ export interface FeedSourceProps {
   fetchLabel: string
   /** Extra help shown above the link field (e.g. a "Where do I find this?" disclosure). */
   help?: ReactNode
+  /** Shown instead of the link field when there is no relay: how to get the file. */
+  fileSteps: ReactNode
   /** Called with the .ics text; url is set only when it came from a link. */
   onLoaded: (text: string, url?: string) => void
 }
 
-export function FeedSource({ linkLabel, linkHint, fetchLabel, help, onLoaded }: FeedSourceProps) {
+export function FeedSource({ linkLabel, linkHint, fetchLabel, help, fileSteps, onLoaded }: FeedSourceProps) {
   const [url, setUrl] = useState('')
   const [pasted, setPasted] = useState('')
   const [loading, setLoading] = useState(false)
@@ -39,9 +41,12 @@ export function FeedSource({ linkLabel, linkHint, fetchLabel, help, onLoaded }: 
     }
   }
 
+  const relay = relayAvailable()
+
   return (
     <Stack gap={4}>
-      {help}
+      {relay ? help : fileSteps}
+      {relay ? (
       <form
         className="imp-linkform"
         onSubmit={(e) => {
@@ -54,13 +59,14 @@ export function FeedSource({ linkLabel, linkHint, fetchLabel, help, onLoaded }: 
           {loading ? 'Loading...' : fetchLabel}
         </Button>
       </form>
+      ) : null}
       {error ? (
         <p className="imp-error" role="alert">
           {error}
         </p>
       ) : null}
       <div className="imp-or">
-        <span>Or use the file instead. No link and no server involved.</span>
+        <span>{relay ? 'Or use the file instead. No link and no server involved.' : 'Nothing leaves your device.'}</span>
         <FileButton label="Upload .ics file" accept=".ics,text/calendar,text/plain" icon={<Upload aria-hidden="true" />} onText={(t) => { setError(''); onLoaded(t) }} onError={setError} />
       </div>
       <details className="imp-details">

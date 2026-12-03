@@ -1,9 +1,19 @@
-// Fetch a calendar feed through our own /api/ics proxy (browsers cannot read most feeds directly).
+// Fetch a calendar feed through the optional relay (RELAY_URL) (browsers cannot read most feeds directly).
 // The secret link goes in a POST body, never in a query string.
+
+import { RELAY_URL } from '../config'
 
 const FALLBACK = 'You can also download the .ics file from your calendar and upload it instead.'
 
+/** True when this build has a relay to fetch calendar links through. */
+export function relayAvailable(): boolean {
+  return RELAY_URL !== ''
+}
+
 export async function fetchFeed(url: string): Promise<string> {
+  if (!relayAvailable()) {
+    throw new Error('Calendar links can\'t be fetched here. Open the link in your browser to download the .ics file, then upload that file instead.')
+  }
   let link = url.trim()
   if (/^webcal:\/\//i.test(link)) link = 'https://' + link.slice('webcal://'.length)
   let parsed: URL
@@ -18,7 +28,7 @@ export async function fetchFeed(url: string): Promise<string> {
 
   let res: Response
   try {
-    res = await fetch('/api/ics', {
+    res = await fetch(RELAY_URL, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ url: link }),

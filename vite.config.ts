@@ -81,6 +81,8 @@ function icsProxy(): Plugin {
 
 // https://vite.dev/config/
 export default defineConfig({
+  // Relative base so the build works from any sub-path (e.g. https://name.github.io/unstuck/).
+  base: './',
   plugins: [
     react(),
     icsProxy(),
@@ -95,9 +97,9 @@ export default defineConfig({
         lang: 'en',
         display: 'standalone',
         orientation: 'portrait',
-        start_url: '/#/today',
-        scope: '/',
-        id: '/',
+        start_url: './#/today',
+        scope: './',
+        id: './',
         theme_color: '#faf6f0',
         background_color: '#faf6f0',
         categories: ['education', 'productivity'],
@@ -110,7 +112,7 @@ export default defineConfig({
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,png,webmanifest}'],
         navigateFallback: 'index.html',
-        navigateFallbackDenylist: [/^\/api\//],
+        navigateFallbackDenylist: [/\/api\//],
         cleanupOutdatedCaches: true,
         clientsClaim: true,
         skipWaiting: true,

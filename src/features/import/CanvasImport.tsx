@@ -3,16 +3,18 @@ import { useState } from 'react'
 import { RefreshCw } from 'lucide-react'
 import { canvasCandidates, parseIcs } from '../../engine/ics'
 import { dateOf, fmtDue, newId } from '../../engine/time'
-import { fetchFeed } from '../../lib/fetchFeed'
+import { fetchFeed, relayAvailable } from '../../lib/fetchFeed'
 import { navigate } from '../../lib/router'
 import { useNow, useStore } from '../../store'
 import type { EarlyDueRule } from '../../types'
 import { Button, Card, SectionHeader, Stack, Text, useToast } from '../../ui'
 import { FeedSource } from './FeedSource'
+import { FileButton } from './FileButton'
 import { ImportReview, initialMapping } from './ImportReview'
 import { applyRule, planCourses, toCandidates, toRows } from './reviewState'
 import type { ReviewRow } from './reviewState'
 
+const RELAY = relayAvailable()
 const PRIVACY_LINE =
   'The link is kept on this device. Fetching it passes through our relay, which does not store or log it. Uploading the file instead involves no server.'
 
@@ -106,10 +108,28 @@ export function CanvasImport() {
                   {feed.lastImported ? `Last checked ${fmtDue(feed.lastImported)}.` : 'Not checked yet.'} The link stays on this device.
                 </Text>
                 <div>
-                  <Button icon={<RefreshCw aria-hidden="true" />} disabled={checking} onClick={() => void recheck()}>
-                    {checking ? 'Checking...' : 'Check for new assignments'}
-                  </Button>
+                  {RELAY ? (
+                    <Button icon={<RefreshCw aria-hidden="true" />} disabled={checking} onClick={() => void recheck()}>
+                      {checking ? 'Checking...' : 'Check for new assignments'}
+                    </Button>
+                  ) : (
+                    <FileButton
+                      label="Upload a fresh .ics file"
+                      accept=".ics,text/calendar,text/plain"
+                      variant="primary"
+                      onText={(t) => {
+                        setError('')
+                        open(t, feed.url)
+                      }}
+                      onError={setError}
+                    />
+                  )}
                 </div>
+                {RELAY ? null : (
+                  <Text variant="small" muted>
+                    Open the saved link in your browser. It downloads a new file ending in .ics. Upload that file here.
+                  </Text>
+                )}
                 <div>
                   <Button
                     variant="ghost"
@@ -134,6 +154,13 @@ export function CanvasImport() {
             linkLabel="Canvas calendar feed link"
             linkHint={PRIVACY_LINE}
             fetchLabel="Get assignments"
+            fileSteps={
+              <Stack gap={2}>
+                <Text strong>Get your Canvas calendar file</Text>
+                <Text variant="small">Open your Canvas calendar feed link in your browser. It downloads a file ending in .ics. Upload that file here.</Text>
+                <Text variant="small" muted>In Canvas, open Calendar, choose Calendar Feed, and copy the link.</Text>
+              </Stack>
+            }
             help={
               <details className="imp-details">
                 <summary>Where do I find this?</summary>

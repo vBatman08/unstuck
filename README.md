@@ -1,32 +1,63 @@
-# React + TypeScript + Vite
+# Unstuck
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+A free schedule planner for students who get work paralysis. It shows the one thing to do next,
+re-plans around the time you actually have, and is blunt about the numbers without being
+unkind about the person.
 
-Currently, two official plugins are available:
+- **No AI.** Every plan comes from fixed rules, so the same inputs always give the same plan.
+- **No account, no ads, no tracking.** Everything stays in your browser.
+- **Free, with nothing locked.** Donations only.
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+"Unstuck" is a working name.
 
-## React Compiler
+## What it does
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+- Time blocks per day, with the plan re-sorting itself soonest deadline first
+- Daily homework per class, check-off, log a different amount, finish early, push to tomorrow
+- Unfinished work rolls forward and counts toward "Pushed"; slack and countdowns to each deadline
+- Warnings that always come with a one-tap fix
+- Templates (finals week, essay, vocab, cumulative math final and more)
+- Canvas import as assignments, with a review screen before anything is saved
+- Bulk due-date changes ("due before 9am counts as the night before")
+- Busy times from a Google, Apple or Outlook calendar file
+- Installable on a phone, works offline, backup and restore
 
-## Expanding the Oxlint configuration
+## Run it on your computer
 
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `tsrs` and editing `.oxlintrc.json`:
+Needs [Node.js](https://nodejs.org) 22 or newer.
 
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
+```bash
+npm install
+npm run dev
 ```
 
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
+Then open the address it prints. Useful while testing: add `?demo=sample` or `?demo=behind` to
+load a sample finals fortnight, and `?now=2026-12-05T16:30` to pin the clock.
+
+```bash
+npm test         # the rule tests
+npm run build    # production build into dist/
+```
+
+## Hosting
+
+Pushing to `main` builds and publishes the site to GitHub Pages
+(`.github/workflows/deploy.yml`). One-time setup: on github.com open the repository's
+**Settings > Pages** and set **Source** to **GitHub Actions**.
+
+GitHub Pages serves files only, so pasting a calendar *link* is turned off there and the app
+asks for the `.ics` file instead (nothing leaves the device). The link option needs the small
+relay in `functions/api/ics.ts`, which runs on Cloudflare Pages: connect this repository there
+and build with `VITE_RELAY_URL=/api/ics`.
+
+## How it is put together
+
+- `src/engine/` — the rules: scheduler, coach messages, templates, calendar import. Pure
+  functions with tests; nothing in here reads the clock, storage or the screen.
+- `src/store.ts` — state, saved to the browser's local storage.
+- `src/screens/`, `src/features/`, `src/ui/` — the interface.
+- `SPEC.md` — the scheduling and tone rules everything follows.
+
+## Not built yet
+
+Sync between devices, reminders while the app is closed, and a legal review of the privacy page.
