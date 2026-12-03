@@ -4,11 +4,11 @@
 import { useMemo, useState } from 'react'
 import { AlarmClock, Clock, MoreHorizontal, TriangleAlert } from 'lucide-react'
 import type { ISODate, PlannedBlock } from '../../types'
-import { dateOf, fmtClock, fmtDate, fmtDue, fmtMin } from '../../engine/time'
+import { dateOf, fmtDate, fmtDue, fmtMin } from '../../engine/time'
 import { useNow, useSchedule, useStore } from '../../store'
 import { Badge, Card, CheckCircle, IconButton, List, ListRow, Text } from '../../ui'
 import { PieceMenu } from './PieceMenu'
-import { buildPiece, flattenAllocations, isBehindClock, pieceName, plannedMinForTask } from './pieces'
+import { buildPiece, flattenAllocations, isBehindClock, pieceMetaLine, pieceName, plannedMinForTask } from './pieces'
 import type { Piece } from './pieces'
 import { usePieceActions } from './usePieceActions'
 import './items.css'
@@ -43,6 +43,7 @@ export function AllocationList({ date, blocks, compact }: AllocationListProps) {
 
   return (
     <>
+      <div className={compact ? 'alloc-list alloc-list--compact' : 'alloc-list'}>
       <Card padding="flush">
         <List label={`Planned for ${date === today ? 'today' : fmtDate(date)}`}>
           {pieces.map((p) => {
@@ -63,34 +64,23 @@ export function AllocationList({ date, blocks, compact }: AllocationListProps) {
                   <span className="alloc-meta">
                     {p.kind === 'chunk' && p.chunkTitle && p.chunkTitle !== p.title ? <span>{p.chunkTitle}</span> : null}
                     <span className="alloc-line">
-                      {p.start && p.end ? `${fmtClock(p.start)} to ${fmtClock(p.end)}, ` : ''}
-                      {fmtMin(p.minutes)}
+                      {pieceMetaLine(p, compact)}
+                      {!compact && p.partial && p.taskLeftMin > 0 ? `. ${fmtMin(p.taskLeftMin)} left in task` : ''}
                     </span>
-                    {compact ? null : (
-                      <>
-                        {p.due ? (
-                          p.late ? (
-                            <span className="alloc-flag alloc-flag--late">
-                              <TriangleAlert aria-hidden="true" />
-                              LATE, was due {fmtDue(p.due)}
-                            </span>
-                          ) : (
-                            <span className="alloc-line">Finish by {fmtDue(p.due)}</span>
-                          )
+                    {p.late || behind ? (
+                      <span className="alloc-flags">
+                        {p.late ? (
+                          <span className="alloc-flag alloc-flag--late">
+                            <TriangleAlert aria-hidden="true" />
+                            {compact || !p.due ? 'LATE' : `LATE, was due ${fmtDue(p.due)}`}
+                          </span>
                         ) : null}
-                        {p.partial && p.taskLeftMin > 0 ? <span className="alloc-line">{fmtMin(p.taskLeftMin)} left in task</span> : null}
                         {behind ? (
                           <span className="alloc-flag alloc-flag--behind">
-                            <Clock aria-hidden="true" />
+                            {compact ? <AlarmClock aria-hidden="true" /> : <Clock aria-hidden="true" />}
                             Behind the clock
                           </span>
                         ) : null}
-                      </>
-                    )}
-                    {compact && (p.late || behind) ? (
-                      <span className="alloc-flag alloc-flag--late">
-                        {p.late ? <TriangleAlert aria-hidden="true" /> : <AlarmClock aria-hidden="true" />}
-                        {p.late ? 'LATE' : 'Behind the clock'}
                       </span>
                     ) : null}
                   </span>
@@ -101,6 +91,7 @@ export function AllocationList({ date, blocks, compact }: AllocationListProps) {
           })}
         </List>
       </Card>
+      </div>
       {menu ? (
         <PieceMenu
           key={menu.key}

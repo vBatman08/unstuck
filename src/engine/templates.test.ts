@@ -12,6 +12,45 @@ const due = '2026-12-10T09:00'
 const ctx = { due, today }
 const timed = /timed|run-through/i
 
+describe('template kinds and chunk sizes', () => {
+  it('maps template ids to task kinds', () => {
+    const want: Record<string, string> = {
+      essay: 'project',
+      'lab-report': 'project',
+      presentation: 'project',
+      project: 'project',
+      'math-final': 'test',
+      exam: 'test',
+      vocab: 'test',
+      reading: 'homework',
+      'problem-set': 'homework',
+    }
+    for (const t of TEMPLATES) {
+      expect(t.kind).toBe(want[t.id])
+      expect(buildFromTemplate(t.id, {}, ctx).kind).toBe(want[t.id])
+    }
+  })
+
+  it('every chunk is a multiple of 5 minutes and the total matches', () => {
+    const sets: Array<Record<string, number | string>> = [
+      {},
+      { pages: 7, sources: 3, words: 77, setSize: 13, units: 5, chapters: 7, problems: 11, minEach: 7, minutes: 13, hours: 7 },
+      { pages: 1, sources: 0, words: 5, setSize: 5, units: 1, chapters: 1, problems: 1, minEach: 2, minutes: 3, hours: 1, difficulty: 'easy' },
+      { pages: 33, sources: 9, words: 333, setSize: 17, units: 9, chapters: 13, problems: 37, minEach: 13, minutes: 47, hours: 13, difficulty: 'dense' },
+    ]
+    for (const t of TEMPLATES) {
+      for (const p of sets) {
+        const task = buildFromTemplate(t.id, p, ctx)
+        for (const c of task.chunks) {
+          expect(c.estMin % 5).toBe(0)
+          expect(c.estMin).toBeGreaterThanOrEqual(10)
+        }
+        expect(task.chunks.reduce((n, c) => n + c.estMin, 0)).toBe(templateTotalMin(t.id, p))
+      }
+    }
+  })
+})
+
 describe('templates', () => {
   it('ships the nine expected templates', () => {
     expect(TEMPLATES.map((t) => t.id).sort()).toEqual(

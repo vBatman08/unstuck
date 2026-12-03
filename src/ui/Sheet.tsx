@@ -30,6 +30,20 @@ function lockScroll(): () => void {
   }
 }
 
+/** Shared signal for the toast layer: <html data-sheet-open> is set while one or more sheets are open. */
+let openSheets = 0
+export function trackOpenSheet(root: { setAttribute(n: string, v: string): void; removeAttribute(n: string): void }): () => void {
+  openSheets += 1
+  root.setAttribute('data-sheet-open', '')
+  let released = false
+  return () => {
+    if (released) return
+    released = true
+    openSheets -= 1
+    if (openSheets === 0) root.removeAttribute('data-sheet-open')
+  }
+}
+
 export function Sheet({ open, onClose, title, children, footer, initialFocus }: SheetProps) {
   const titleId = useId()
   const dialogRef = useRef<HTMLDivElement>(null)
@@ -42,6 +56,7 @@ export function Sheet({ open, onClose, title, children, footer, initialFocus }: 
     if (!open) return
     const opener = document.activeElement as HTMLElement | null
     const unlock = lockScroll()
+    const untrack = trackOpenSheet(document.documentElement)
     const dialog = dialogRef.current
     const target =
       initialFocus?.current ??
@@ -50,6 +65,7 @@ export function Sheet({ open, onClose, title, children, footer, initialFocus }: 
     target?.focus()
     return () => {
       unlock()
+      untrack()
       if (opener && document.contains(opener)) opener.focus()
     }
   }, [open, initialFocus])

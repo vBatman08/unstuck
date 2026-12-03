@@ -76,17 +76,6 @@ export default function TodayScreen() {
   return (
     <div className="today-stack">
       <PageHeader title="Today" subtitle={fmtDate(today)} />
-      <StatsRow
-        loggedMin={totals.loggedMin}
-        totalMin={totals.totalMin}
-        slackMin={hasWork ? schedule.totalFreeMin : undefined}
-        slackTone={slackTone(schedule.totalFreeMin, hasWork)}
-        pushedMin={schedule.pushedLast3DaysMin}
-        pushedTone={pushedTone(schedule.pushedLast3DaysMin)}
-      />
-      <DeadlinePills groups={groups} />
-      <CoachMessages />
-
       {noTasks ? (
         <EmptyState
           icon={<Sun width="100%" height="100%" />}
@@ -99,9 +88,7 @@ export default function TodayScreen() {
         >
           Add your first piece of work.
         </EmptyState>
-      ) : (
-        <>
-          {ended ? (
+      ) : ended ? (
             <Card tone="sunken" padding="roomy" as="section" aria-label="Today is closed">
               <div className="closed-card">
                 <Text variant="title" as="h2">
@@ -113,10 +100,22 @@ export default function TodayScreen() {
                 </Button>
               </div>
             </Card>
-          ) : next ? (
+      ) : next ? (
             <NextUpCard piece={next} behind={isBehindClock(next, today, now)} onStart={setLocalFocus} />
-          ) : null}
+      ) : null}
+      <CoachMessages />
+      <StatsRow
+        loggedMin={totals.loggedMin}
+        totalMin={totals.totalMin}
+        slackMin={hasWork ? schedule.totalFreeMin : undefined}
+        slackTone={slackTone(schedule.totalFreeMin, hasWork)}
+        pushedMin={schedule.pushedLast3DaysMin}
+        pushedTone={pushedTone(schedule.pushedLast3DaysMin)}
+      />
+      <DeadlinePills groups={groups} />
 
+      {noTasks ? null : (
+        <>
           <section>
             <SectionHeader title="Time for today" />
             {blocks.length === 0 && !ended ? (

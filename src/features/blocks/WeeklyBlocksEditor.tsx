@@ -1,9 +1,9 @@
 // WeeklyBlocksEditor: the usual week, Monday first, with add / edit / remove and one-tap presets. No props.
 import { useState } from 'react'
-import { Plus } from 'lucide-react'
+import { Pencil, Plus, X } from 'lucide-react'
 import { clockToMin, minToClock, newId } from '../../engine/time'
 import { useStore } from '../../store'
-import { Button, Card, Chip, Row, Sheet, Stack, Text, TimeInput, useToast } from '../../ui'
+import { Button, Card, Chip, IconButton, Row, Sheet, Stack, Text, TimeInput, useToast } from '../../ui'
 import type { WeeklyBlock } from '../../types'
 import { PRESETS, WEEKDAY_NAMES, WEEK_ORDER, checkBlock, fmtRange, presetAdditions } from './blockMath'
 import './blocks.css'
@@ -97,14 +97,20 @@ export function WeeklyBlocksEditor() {
                   {list.length === 0 ? <li><Text variant="small" muted>No time</Text></li> : null}
                   {list.map((w) => (
                     <li key={w.id} className="wk-item">
-                      <Button variant="secondary" aria-label={`Edit ${fmtRange(w)} on ${name}`} onClick={() => open({ weekday: wd, id: w.id })}>
+                      <Button
+                        variant="secondary"
+                        className="wk-time"
+                        icon={<Pencil aria-hidden="true" />}
+                        aria-label={`Edit ${name} ${fmtRange(w)}`}
+                        onClick={() => open({ weekday: wd, id: w.id })}
+                      >
                         <span className="u-text--numeric">{fmtRange(w)}</span>
                       </Button>
-                      <Button variant="ghost" aria-label={`Remove ${fmtRange(w)} on ${name}`} onClick={() => remove(w)}>Remove</Button>
+                      <IconButton aria-label={`Remove ${name} ${fmtRange(w)}`} icon={<X aria-hidden="true" />} onClick={() => remove(w)} />
                     </li>
                   ))}
                 </ul>
-                <Button variant="ghost" icon={<Plus aria-hidden="true" />} aria-label={`Add a block on ${name}`} onClick={() => open({ weekday: wd })}>Add</Button>
+                <Button variant="ghost" className="wk-add" icon={<Plus aria-hidden="true" />} aria-label={`Add a block on ${name}`} onClick={() => open({ weekday: wd })}>Add</Button>
               </li>
             )
           })}

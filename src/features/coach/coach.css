@@ -1,0 +1,19 @@
+.coach-more {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  align-self: flex-start;
+  min-height: var(--tap);
+  padding: 0 var(--space-2);
+  background: transparent;
+  border: 0;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.coach-more:hover { color: var(--text); }
+.coach-more-icon { width: 1.1em; height: 1.1em; flex: none; transition: transform 0.15s; }
+.coach-more-icon--open { transform: rotate(180deg); }

@@ -12,8 +12,17 @@
 }
 .blk-chip-text { display: inline-flex; flex-direction: column; font-size: var(--fs-base); line-height: var(--lh-tight); }
 .blk-busy { font-size: var(--fs-sm); color: var(--warn); font-weight: 650; }
-.wk-rows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-3); }
-.wk-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); }
-.wk-day { flex: 0 0 6.5rem; font-weight: 650; }
-.wk-list { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--space-2); flex: 1 1 12rem; align-items: center; }
-.wk-item { display: inline-flex; align-items: center; gap: var(--space-1); }
+.wk-rows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-4); }
+/* Narrow: day name on its own line, then its blocks, then Add. Nothing breaks mid-word. */
+.wk-row { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-1); min-width: 0; }
+.wk-row, .wk-row * { overflow-wrap: normal; word-break: keep-all; hyphens: none; }
+.wk-day { font-weight: 650; white-space: nowrap; }
+.wk-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-1); min-width: 0; }
+.wk-item { display: flex; flex-wrap: nowrap; align-items: center; gap: var(--space-1); }
+.wk-time, .wk-add { white-space: nowrap; flex: 0 0 auto; }
+.wk-time .u-text--numeric { white-space: nowrap; }
+@media (min-width: 600px) {
+  .wk-row { flex-direction: row; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); }
+  .wk-day { flex: 0 0 6.5rem; }
+  .wk-list { flex: 1 1 12rem; flex-direction: row; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+}

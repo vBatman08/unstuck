@@ -11,7 +11,7 @@ export function DeadlinePills({ groups }: { groups: DeadlineGroup[] }) {
   const shown = groups.slice(0, MAX)
   const more = groups.length - shown.length
   return (
-    <ul className="pills" aria-label="Upcoming deadlines">
+    <ul className="pills" aria-label="Upcoming deadlines" tabIndex={0}>
       {shown.map((g) => (
         <li key={g.key} className={g.soon ? 'pill pill--soon' : 'pill'}>
           {g.soon ? <AlarmClock aria-hidden="true" /> : <Clock aria-hidden="true" />}

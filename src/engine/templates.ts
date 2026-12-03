@@ -139,7 +139,7 @@ export const TEMPLATES: Template[] = [
     id: 'essay',
     name: 'Essay',
     description: 'Research, outline, draft page by page, revise, then proofread and cite.',
-    kind: 'homework',
+    kind: 'project',
     params: [
       num('pages', 'Length', 5, 1, 30, { unit: 'pages', help: 'Double-spaced pages.' }),
       num('sources', 'Sources to use', 4, 0, 20, { unit: 'sources' }),
@@ -206,7 +206,7 @@ export const TEMPLATES: Template[] = [
     id: 'lab-report',
     name: 'Lab report',
     description: 'Data, procedure, analysis, intro, discussion, proofread.',
-    kind: 'homework',
+    kind: 'project',
     params: [num('pages', 'Report length', 3, 1, 15, { unit: 'pages' })],
   },
   {
@@ -233,6 +233,7 @@ interface Spec {
 }
 
 const roundUp5 = (n: number): number => Math.ceil(n / 5) * 5
+const roundNearest5 = (n: number): number => Math.max(10, Math.round(n / 5) * 5)
 const clampN = (n: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, n))
 
 /** Split `total` minutes into the fewest near-equal parts, each at most `max`. */
@@ -467,7 +468,8 @@ function maxPerDayFor(templateId: string, specs: Spec[]): number {
 
 function specsFor(templateId: string, params: Record<string, number | string>): { t: Template; specs: Spec[] } {
   const t = findTemplate(templateId)
-  const specs = BUILDERS[t.id](resolveParams(t, params))
+  // Every chunk is a multiple of 5 minutes (at least 10); the total follows the chunks.
+  const specs = BUILDERS[t.id](resolveParams(t, params)).map((s) => ({ ...s, estMin: roundNearest5(s.estMin) }))
   return { t, specs }
 }
 

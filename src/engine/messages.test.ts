@@ -359,6 +359,21 @@ describe('pushed', () => {
     ])
   })
 
+  it('skips tasks that are short when naming what now ends before the deadline', () => {
+    const a = task('a', 'Short task', '2026-12-03T09:00', { kind: 'test' })
+    const b = task('b', 'Fitting task', '2026-12-04T09:00')
+    const s = scenario([a, b], { a: { bufferDays: 1, shortfallMin: 60, remainingMin: 120 }, b: { bufferDays: 1 } }, { pushed: 240 })
+    expect(byId(msgs(s), 'pushed')).toBeUndefined()
+  })
+
+  it('emits no pushed message when any open task is short', () => {
+    const t = task('calc', 'Calc review', '2026-12-03T09:00', { kind: 'test' })
+    const s = scenario([t], { calc: { bufferDays: 0, shortfallMin: 288, remainingMin: 300 } }, { pushed: 240 })
+    const list = msgs(s)
+    expect(byId(list, 'pushed')).toBeUndefined()
+    expect(byId(list, 'unfit:calc')).toBeDefined()
+  })
+
   it('says "the day of" when the buffer is 0', () => {
     const t = task('es', 'Essay', '2026-12-02T17:00')
     const s = scenario([t], { es: { bufferDays: 0 } }, { pushed: 120 })
@@ -440,11 +455,11 @@ describe('pushed with work planned after the deadline', () => {
     expect(msgs(s).some((m) => m.text.includes('now ends'))).toBe(false)
   })
 
-  it('still uses the "now ends" wording for a buffer of 0 while another task is short', () => {
+  it('emits no pushed message while another task is short', () => {
     const a = task('econ', 'Econ project', '2026-12-02T09:00', { kind: 'project' })
     const b = task('es', 'Essay', '2026-12-04T17:00')
     const s = scenario([a, b], { econ: { shortfallMin: 60, lateMin: 60, bufferDays: -2 }, es: { bufferDays: 0 } }, { pushed: 90 })
-    expect(byId(msgs(s), 'pushed')!.text).toContain('Essay now ends the day of the deadline.')
+    expect(byId(msgs(s), 'pushed')).toBeUndefined()
   })
 })
 
@@ -782,7 +797,7 @@ describe('day done and nothing planned', () => {
 describe('ordering and cap', () => {
   it('sorts critical, warn, ahead, info; soonest deadline first; caps at 4', () => {
     const list = msgs(capScenario())
-    expect(list.map((m) => m.id)).toEqual(['unfit:b', 'unfit:a', 'tight:d', 'pushed'])
+    expect(list.map((m) => m.id)).toEqual(['unfit:b', 'unfit:a', 'tight:d', 'ahead:e'])
   })
 
   it('keeps the cap of 4 with the new rules, critical first', () => {
@@ -802,9 +817,9 @@ describe('ordering and cap', () => {
     })
     const list = msgs(s)
     expect(list).toHaveLength(4)
-    // Same deadline as unfit:a, and 'pushed' sorts before 'unfit:a' by id.
-    expect(list.map((m) => m.id)).toEqual(['pushed', 'unfit:a', 'behind', 'stuck:b'])
-    expect(list.map((m) => m.level)).toEqual(['critical', 'critical', 'warn', 'warn'])
+    // 'pushed' is not emitted while anything is short.
+    expect(list.map((m) => m.id)).toEqual(['unfit:a', 'behind', 'stuck:b', 'nothing-today'])
+    expect(list.map((m) => m.level)).toEqual(['critical', 'warn', 'warn', 'info'])
     // low-slack is cut by the cap, not skipped by the rule.
     s.schedule.tasks.a.shortfallMin = 0
     expect(byId(msgs(s), 'low-slack')).toBeDefined()

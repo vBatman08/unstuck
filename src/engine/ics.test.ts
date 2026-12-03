@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { fetchFeed } from '../lib/fetchFeed'
-import { busyEvents, canvasCandidates, parseIcs } from './ics'
+import { busyEvents, canvasCandidates, guessKind, parseIcs } from './ics'
 import { initialState } from './initial'
 import { fromDate } from './time'
 import type { AppState } from '../types'
@@ -211,6 +211,19 @@ describe('canvasCandidates', () => {
     expect(c.map((x) => x.title)).toEqual(['Dentist', 'Quiz 3'])
     expect(c[0].courseName).toBeUndefined()
     expect(c[1].kind).toBe('test')
+  })
+})
+
+describe('guessKind', () => {
+  it('lets project words win over test words', () => {
+    expect(guessKind('Final essay: rhetorical analysis')).toBe('project')
+    expect(guessKind('Final project')).toBe('project')
+    expect(guessKind('Essay test review')).toBe('project')
+  })
+  it('keeps tests as tests', () => {
+    expect(guessKind('Final exam')).toBe('test')
+    expect(guessKind('Final')).toBe('test')
+    expect(guessKind('Unit 5 Test')).toBe('test')
   })
 })
 

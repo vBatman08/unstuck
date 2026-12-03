@@ -246,8 +246,9 @@ const isCanvasUid = (uid: string) => uid.startsWith('event-assignment') || uid.s
 
 export function guessKind(title: string): TaskKind {
   const t = title.toLowerCase()
-  if (/\b(quiz|quizzes|test|exam|midterm|final)\b/.test(t)) return 'test'
+  // Project words win over test words: "Final essay" is a project.
   if (/\b(essay|paper|project|presentation|portfolio)\b/.test(t) || /\blab report\b/.test(t)) return 'project'
+  if (/\b(quiz|quizzes|test|exam|midterm|final)\b/.test(t)) return 'test'
   return 'homework'
 }
 

@@ -612,6 +612,12 @@ input[type='date'].u-input, input[type='time'].u-input, input[type='datetime-loc
   .u-toasts { left: var(--rail-w); bottom: var(--space-5); }
 }
 
+/* While any Sheet is open (Sheet sets data-sheet-open on <html>), toasts move to the top so they never cover sheet buttons. */
+html[data-sheet-open] .u-toasts {
+  top: calc(var(--safe-top) + var(--space-3));
+  bottom: auto;
+}
+
 /* ---------- SectionHeader / ListRow / PageHeader ---------- */
 .u-section-head {
   display: flex;

@@ -111,14 +111,15 @@ function collect(state: AppState, schedule: Schedule): Entry[] {
   }
 
   // Pushing too much.
-  if (schedule.pushedLast3DaysMin >= 45) {
+  // When anything is short, the unfit messages already state the cost and carry the fix.
+  if (!anyShort && schedule.pushedLast3DaysMin >= 45) {
     const level: CoachMessage['level'] = schedule.pushedLast3DaysMin >= 150 ? 'critical' : 'warn'
     const tight = open
       .filter((t) => {
         const st = schedule.tasks[t.id]
         const b = st.bufferDays
         // A negative buffer means the work ends after the deadline: not "ends the day of".
-        return b !== undefined && b >= 0 && b <= 1
+        return st.shortfallMin <= 0 && b !== undefined && b >= 0 && b <= 1
       })
       .sort((a, b) => (a.due < b.due ? -1 : a.due > b.due ? 1 : 0))
     const task = tight[0]
@@ -136,8 +137,7 @@ function collect(state: AppState, schedule: Schedule): Entry[] {
           actions: [addTimeAction(day, 60, today), cutListAction()],
         },
       })
-    } else if (!anyShort && schedule.lastDeadline !== undefined) {
-      // When something is short, the critical unfit message already covers it.
+    } else if (schedule.lastDeadline !== undefined) {
       out.push({
         sortKey: `${schedule.lastDeadline}T23:59`,
         msg: {

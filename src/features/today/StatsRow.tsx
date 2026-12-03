@@ -3,6 +3,7 @@
 import { CircleAlert, TriangleAlert } from 'lucide-react'
 import { fmtMin } from '../../engine/time'
 import { Text } from '../../ui'
+import { studyDoneParts } from './logic'
 import type { Tone } from './logic'
 
 interface StatProps {
@@ -10,17 +11,26 @@ interface StatProps {
   value: string
   tone?: Tone
   note?: string
+  /** Smaller second line under the value. */
+  sub?: string
+  /** Extra class on the value, for text values that may wrap. */
+  valueClass?: string
 }
 
-function Stat({ label, value, tone = 'none', note }: StatProps) {
+function Stat({ label, value, tone = 'none', note, sub, valueClass }: StatProps) {
   return (
     <div className={`stat stat--${tone}`}>
       <Text variant="small" muted as="span">
         {label}
       </Text>
-      <Text variant="title" as="span" numeric className="stat-value">
+      <Text variant="title" as="span" numeric className={valueClass ? `stat-value ${valueClass}` : 'stat-value'}>
         {value}
       </Text>
+      {sub ? (
+        <Text variant="small" muted as="span" numeric className="stat-sub">
+          {sub}
+        </Text>
+      ) : null}
       {tone !== 'none' && note ? (
         <Text variant="small" strong as="span" className="stat-note">
           {tone === 'critical' ? <CircleAlert aria-hidden="true" /> : <TriangleAlert aria-hidden="true" />}
@@ -42,12 +52,14 @@ export interface StatsRowProps {
 }
 
 export function StatsRow(p: StatsRowProps) {
+  const study = studyDoneParts(p.loggedMin, p.totalMin)
   return (
     <div className="stats" role="group" aria-label="Your numbers">
-      <Stat label="Study done" value={`${fmtMin(p.loggedMin)} / ${fmtMin(p.totalMin)}`} />
+      <Stat label="Study done" value={study.value} sub={study.of} />
       <Stat
         label="Slack left"
         value={p.slackMin === undefined ? 'None needed' : fmtMin(p.slackMin)}
+        valueClass={p.slackMin === undefined ? 'stat-value--text' : undefined}
         tone={p.slackTone}
         note={p.slackTone === 'critical' ? 'No spare time' : 'Low'}
       />

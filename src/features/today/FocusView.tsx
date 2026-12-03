@@ -5,12 +5,11 @@ import { useState } from 'react'
 import { Pause, Play } from 'lucide-react'
 import { fmtClock, fmtMin } from '../../engine/time'
 import { Badge, Button, MinutesStepper, Sheet, Stack, Text } from '../../ui'
-import { pieceName } from '../items/pieces'
 import type { Piece } from '../items/pieces'
 import { usePieceActions } from '../items/usePieceActions'
 import { plannedMinForTask } from '../items/pieces'
 import { useSchedule } from '../../store'
-import { fmtTimer, timerMinutes } from './logic'
+import { focusButtons, fmtTimer, timerMinutes } from './logic'
 import { useStopwatch } from './useStopwatch'
 import './today.css'
 
@@ -30,6 +29,7 @@ export function FocusView({ piece, miniMin, onClose }: FocusViewProps) {
   const minutes = manual ?? (watch.elapsedSec > 0 ? timerMinutes(watch.elapsedSec) : piece.minutes)
   const shown = mini ? Math.max(0, miniMin * 60 - watch.elapsedSec) : watch.elapsedSec
   const homework = piece.kind === 'homework'
+  const buttons = focusButtons(mini, homework)
   const plannedToday = piece.taskId ? plannedMinForTask(schedule.days[0]?.blocks ?? [], piece.taskId) || piece.minutes : piece.minutes
   const run = (fn: () => void) => () => {
     fn()
@@ -81,13 +81,19 @@ export function FocusView({ piece, miniMin, onClose }: FocusViewProps) {
           <MinutesStepper label="Minutes to log" value={minutes} onChange={setManual} step={5} min={0} max={600} />
 
           <Stack gap={2}>
-            <Button size="lg" fullWidth onClick={run(() => actions.done(piece, minutes))}>
-              Done
-            </Button>
-            {homework ? null : (
-              <Button variant="secondary" fullWidth disabled={minutes <= 0} onClick={run(() => actions.logMore(piece, minutes))}>
-                Log time, more to do
-              </Button>
+            {[buttons.primary, buttons.secondary].flatMap((b, i) =>
+              b ? (
+                <Button
+                  key={b.kind}
+                  size={i === 0 ? 'lg' : undefined}
+                  variant={i === 0 ? undefined : 'secondary'}
+                  fullWidth
+                  disabled={b.kind === 'logMore' && minutes <= 0}
+                  onClick={run(() => (b.kind === 'done' ? actions.done(piece, minutes) : actions.logMore(piece, minutes)))}
+                >
+                  {b.label}
+                </Button>
+              ) : [],
             )}
             {homework ? (
               <Button variant="ghost" fullWidth onClick={run(() => actions.nothingAssigned(piece))}>
@@ -99,9 +105,6 @@ export function FocusView({ piece, miniMin, onClose }: FocusViewProps) {
               </Button>
             )}
           </Stack>
-          <Text variant="small" muted>
-            {pieceName(piece)}
-          </Text>
         </Stack>
       </div>
     </Sheet>

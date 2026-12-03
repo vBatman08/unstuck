@@ -1,6 +1,6 @@
 // Pure logic for the Today screen. No React, no clock reads.
 import type { AppState, ISODate, ISODateTime, Schedule } from '../../types'
-import { dateOf } from '../../engine/time'
+import { dateOf, fmtMin } from '../../engine/time'
 
 export type Tone = 'none' | 'warn' | 'critical'
 
@@ -183,4 +183,29 @@ export function fmtTimer(totalSec: number): string {
 /** Minutes to pre-fill from a timer: 0 before it starts, otherwise rounded, at least 1. */
 export function timerMinutes(elapsedSec: number): number {
   return elapsedSec <= 0 ? 0 : Math.max(1, Math.round(elapsedSec / 60))
+}
+
+/** Study tile text: the value never wraps; "of 43h 56m" is a smaller second line. */
+export function studyDoneParts(loggedMin: number, totalMin: number): { value: string; of: string } {
+  return { value: fmtMin(loggedMin), of: `of ${fmtMin(totalMin)}` }
+}
+
+export interface FocusButtons {
+  /** The large button. */
+  primary: { kind: 'done' | 'logMore'; label: string }
+  /** The button under it, if any. */
+  secondary?: { kind: 'done' | 'logMore'; label: string }
+}
+
+/** Buttons for the focus sheet. In the short "just N minutes" mode, logging time comes first
+ * because the person usually has not finished the whole piece. */
+export function focusButtons(mini: boolean, homework: boolean): FocusButtons {
+  if (homework) return { primary: { kind: 'done', label: 'Done' } }
+  if (mini) {
+    return {
+      primary: { kind: 'logMore', label: 'Log time, more to do' },
+      secondary: { kind: 'done', label: 'Done, this piece is finished' },
+    }
+  }
+  return { primary: { kind: 'done', label: 'Done' }, secondary: { kind: 'logMore', label: 'Log time, more to do' } }
 }

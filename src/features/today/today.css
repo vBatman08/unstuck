@@ -1,29 +1,45 @@
 .today-stack { display: flex; flex-direction: column; gap: var(--space-5); }
 
-.stats { display: flex; flex-wrap: wrap; gap: var(--space-3); }
+.stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-2); }
+@media (max-width: 359px) { .stats { grid-template-columns: minmax(0, 1fr); } }
 .stat {
-  flex: 1 1 8.5rem;
   display: flex;
   flex-direction: column;
-  gap: var(--space-1);
-  padding: var(--space-3) var(--space-4);
+  gap: 2px;
+  padding: var(--space-2);
   background: var(--surface);
   border: var(--border-w) solid var(--border);
   border-radius: var(--radius-md);
   min-width: 0;
 }
-.stat-value { overflow-wrap: anywhere; }
-.stat-note { display: inline-flex; align-items: center; gap: var(--space-1); }
-.stat-note svg { width: 1em; height: 1em; flex: none; }
+.stat-value { font-size: clamp(1rem, 4.4vw, var(--fs-lg)); line-height: var(--lh-tight); white-space: nowrap; }
+.stat-value--text { white-space: normal; overflow-wrap: normal; font-size: var(--fs-base); }
+.stat-sub { white-space: normal; overflow-wrap: normal; }
+.stat-note { display: inline-flex; align-items: flex-start; gap: var(--space-1); }
+.stat-note svg { width: 1em; height: 1em; flex: none; margin-top: 0.2em; }
 .stat--warn { background: var(--warn-bg); border-color: var(--warn); border-style: dashed; border-width: 2px; color: var(--warn); }
 .stat--critical { background: var(--critical-bg); border-color: var(--critical); border-width: 2px; color: var(--critical); }
 .stat--warn .u-text, .stat--critical .u-text { color: inherit; }
 
-.pills { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.pills {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: nowrap;
+  gap: var(--space-2);
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x proximity;
+  scrollbar-width: none;
+}
+.pills::-webkit-scrollbar { display: none; }
+.pills > li { flex: none; scroll-snap-align: start; }
 .pill {
   display: inline-flex;
   align-items: center;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+  white-space: nowrap;
   gap: var(--space-1) var(--space-2);
   min-height: var(--tap);
   padding: var(--space-1) var(--space-3);

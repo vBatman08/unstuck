@@ -108,3 +108,21 @@ describe('today logic', () => {
     expect(timerMinutes(14 * 60 + 40)).toBe(15)
   })
 })
+
+import { focusButtons, studyDoneParts } from './logic'
+
+describe('stats and focus buttons', () => {
+  it('splits study done so the value stays short', () => {
+    expect(studyDoneParts(0, 43 * 60 + 56)).toEqual({ value: '0m', of: 'of 43h 56m' })
+  })
+  it('puts Log time first in the minutes mode', () => {
+    const b = focusButtons(true, false)
+    expect(b.primary).toEqual({ kind: 'logMore', label: 'Log time, more to do' })
+    expect(b.secondary).toEqual({ kind: 'done', label: 'Done, this piece is finished' })
+  })
+  it('keeps Done first outside the minutes mode and for homework', () => {
+    expect(focusButtons(false, false).primary).toEqual({ kind: 'done', label: 'Done' })
+    expect(focusButtons(false, false).secondary?.kind).toBe('logMore')
+    expect(focusButtons(true, true)).toEqual({ primary: { kind: 'done', label: 'Done' } })
+  })
+})

@@ -467,13 +467,21 @@ function build(state: AppState, now: ISODateTime, opts: BuildOpts): Built {
     if (p.date >= threeStart && p.date <= today) pushed3 += p.minutes
   }
   let lastDeadline: ISODate | undefined
+  let lastDue: ISODateTime | undefined
   for (const t of active) {
     const d = dateOf(t.due)
     if (lastDeadline === undefined || d > lastDeadline) lastDeadline = d
+    if (lastDue === undefined || t.due > lastDue) lastDue = t.due
   }
+  // Slack left: free minutes only in blocks that end at or before the last deadline's date-time.
+  // Free time later on the deadline day, after the deadline has passed, is not slack.
   let totalFree = 0
-  if (lastDeadline !== undefined) {
-    for (const d of days) if (d.date <= lastDeadline) totalFree += d.freeMin
+  if (lastDue !== undefined) {
+    for (let i = 0; i < days.length; i++) {
+      daySlots[i].forEach((slot, j) => {
+        if (slot.end <= lastDue) totalFree += days[i].blocks[j].freeMin
+      })
+    }
   }
 
   return {

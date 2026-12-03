@@ -969,6 +969,15 @@ describe('S7: totals', () => {
     expect(sch.totalFreeMin).toBe(300 - 70)
   })
 
+  it('S7 totalFreeMin ignores free blocks that end after the last deadline time', () => {
+    const s = initialState()
+    withBlocks(s, D2, [['16:00', 120]])
+    s.tasks = [task('t', `${D2}T09:00`, [ch('c', 30)])]
+    const sch = computeSchedule(s, NOW)
+    expect(sch.lastDeadline).toBe(D2)
+    expect(sch.totalFreeMin).toBe(0)
+  })
+
   it('S7 totalFreeMin is 0 with nothing left to do', () => {
     const s = withBlocks(initialState(), TODAY, [['09:00', 100]])
     const sch = computeSchedule(s, NOW)

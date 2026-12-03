@@ -1,7 +1,7 @@
 // Pure helpers for "pieces": one scheduled allocation, or a chunk opened on its own, described in
 // plain terms the UI can show. No React, no clock reads: the caller passes `now`.
 import type { Allocation, AppState, Chunk, ClockTime, ISODate, ISODateTime, PlannedBlock, Task } from '../../types'
-import { clockToMin, minToClock, timeOf } from '../../engine/time'
+import { clockToMin, fmtClock, fmtDue, fmtMin, minToClock, timeOf } from '../../engine/time'
 
 export interface Piece {
   /** Unique within one list. */
@@ -174,4 +174,13 @@ export function shouldFinishChunk(piece: Piece, minutes: number): boolean {
 export function pieceName(piece: Piece): string {
   if (piece.kind === 'homework') return piece.courseName ? `${piece.courseName} homework` : 'Homework'
   return piece.chunkTitle && piece.chunkTitle !== piece.title ? `${piece.title}, ${piece.chunkTitle}` : piece.title
+}
+
+/** One meta line for a list row: "7:00pm to 7:30pm, 30m. Finish by Tue 10:00am".
+ * Compact rows (inside day cards) leave out the due part. Late pieces say so in a flag instead. */
+export function pieceMetaLine(piece: Piece, compact = false): string {
+  const when = piece.start && piece.end ? `${fmtClock(piece.start)} to ${fmtClock(piece.end)}, ` : ''
+  const base = `${when}${fmtMin(piece.minutes)}`
+  if (compact || !piece.due || piece.late) return base
+  return `${base}. Finish by ${fmtDue(piece.due)}`
 }

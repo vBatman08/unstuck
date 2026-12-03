@@ -113,3 +113,23 @@ describe('pieces', () => {
     expect(plannedMinForTask(blocks, 't1')).toBe(45)
   })
 })
+
+import { pieceMetaLine } from './pieces'
+import type { Piece } from './pieces'
+
+describe('pieceMetaLine', () => {
+  const base: Piece = {
+    key: 'k', date: '2026-12-02', kind: 'chunk', title: 'Essay', minutes: 30, partial: false,
+    start: '19:00', end: '19:30', due: '2026-12-08T10:00', late: false, chunkRemainingMin: 30, taskLeftMin: 0,
+  }
+  it('joins clock range, minutes and due on one line', () => {
+    expect(pieceMetaLine(base)).toBe('7:00pm to 7:30pm, 30m. Finish by Tue 10:00am')
+  })
+  it('leaves due out when compact or late', () => {
+    expect(pieceMetaLine(base, true)).toBe('7:00pm to 7:30pm, 30m')
+    expect(pieceMetaLine({ ...base, late: true })).toBe('7:00pm to 7:30pm, 30m')
+  })
+  it('works without a clock range', () => {
+    expect(pieceMetaLine({ ...base, start: undefined, end: undefined, due: undefined })).toBe('30m')
+  })
+})

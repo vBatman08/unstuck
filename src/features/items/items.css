@@ -1,9 +1,7 @@
-.alloc-title {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2);
-}
+.alloc-title { display: block; }
+.alloc-title .u-badge { margin-right: var(--space-2); vertical-align: baseline; }
+.alloc-flags { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-2); }
+.alloc-list--compact .u-row-item { padding-left: var(--space-1); gap: var(--space-2); }
 .alloc-meta {
   display: flex;
   flex-direction: column;
