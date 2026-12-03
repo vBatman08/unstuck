@@ -1,0 +1,5 @@
+.onb { min-height: 100dvh; background: var(--bg); color: var(--text); padding: var(--safe-top) var(--gutter) var(--safe-bottom); }
+.onb-inner { max-width: var(--content-max); margin: 0 auto; padding: var(--space-4) 0 var(--space-7); }
+.onb-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: var(--space-5); }
+.onb-title { font-size: var(--fs-2xl); line-height: var(--lh-tight); margin: 0; }
+.onb-nav { display: flex; justify-content: space-between; gap: var(--space-3); }

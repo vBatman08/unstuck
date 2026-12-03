@@ -1,7 +1,16 @@
-// Placeholder. A later worker replaces this with the real screen (keep the default export).
-import { Download } from 'lucide-react'
-import { EmptyState } from '../ui'
+// Route /import: Canvas assignments, then busy times from a calendar.
+import { BusyImport } from '../features/import/BusyImport'
+import { CanvasImport } from '../features/import/CanvasImport'
+import '../features/import/import.css'
+import { Divider, PageHeader, Stack } from '../ui'
 
 export default function ImportScreen() {
-  return <EmptyState icon={<Download width="100%" height="100%" />} title="Import">This screen is coming soon.</EmptyState>
+  return (
+    <Stack gap={6}>
+      <PageHeader title="Import" subtitle="Bring in assignments and busy times." backTo="/settings" />
+      <CanvasImport />
+      <Divider />
+      <BusyImport />
+    </Stack>
+  )
 }

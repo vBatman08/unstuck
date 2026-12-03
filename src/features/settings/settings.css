@@ -1,0 +1,14 @@
+/* Settings and privacy layout. Tokens only. */
+.set-pad { padding: var(--space-4) var(--space-4) 0; }
+.set-two { display: grid; grid-template-columns: 1fr; gap: var(--space-3); }
+@media (min-width: 480px) { .set-two { grid-template-columns: 1fr 1fr; } }
+.set-fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+.set-fieldset legend { padding: 0; font-weight: 600; margin-bottom: var(--space-2); }
+.set-chips { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.set-chips .u-badge { margin-left: var(--space-2); }
+.set-actions { display: flex; flex-wrap: wrap; gap: var(--space-3); }
+.set-gap { margin-top: var(--space-4); }
+.set-prose h2 { font-size: var(--fs-lg); margin: 0 0 var(--space-2); }
+.set-prose p, .set-prose ul { margin: 0; }
+.set-prose ul { padding-left: var(--space-5); display: flex; flex-direction: column; gap: var(--space-1); }
+.set-note { border: var(--border-w) dashed var(--control-border); border-radius: var(--radius-md); padding: var(--space-3) var(--space-4); color: var(--text-muted); font-size: var(--fs-sm); }

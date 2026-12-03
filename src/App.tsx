@@ -9,6 +9,9 @@ import { navigate, useRoute } from './lib/router'
 import type { Route } from './lib/router'
 import { useStore } from './store'
 import { ToastHost, applyTheme } from './ui'
+import { loadDemoFromUrl } from './features/demo/loadFromUrl'
+import { Onboarding } from './features/onboarding/Onboarding'
+import { ReminderScheduler } from './features/reminders/ReminderScheduler'
 import ImportScreen from './screens/ImportScreen'
 import PlanScreen from './screens/PlanScreen'
 import PrivacyScreen from './screens/PrivacyScreen'
@@ -38,8 +41,13 @@ const TAB_FOR: Record<Route, Route> = { today: 'today', plan: 'plan', tasks: 'ta
 export default function App() {
   const route = useRoute()
   const theme = useStore((s) => s.state.settings.theme)
+  const onboarded = useStore((s) => s.state.settings.onboarded)
   const mainRef = useRef<HTMLElement>(null)
   const first = useRef(true)
+
+  useEffect(() => {
+    loadDemoFromUrl()
+  }, [])
 
   useEffect(() => {
     applyTheme(theme)
@@ -58,8 +66,18 @@ export default function App() {
   const Screen = SCREENS[route]
   const activeTab = TAB_FOR[route]
 
+  if (!onboarded) {
+    return (
+      <>
+        <Onboarding />
+        <ToastHost />
+      </>
+    )
+  }
+
   return (
     <div className="app-shell">
+      <ReminderScheduler />
       <a className="app-skip" href="#main" onClick={(e) => { e.preventDefault(); mainRef.current?.focus() }}>
         Skip to content
       </a>

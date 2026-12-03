@@ -6,6 +6,12 @@ const pad = (n: number) => String(n).padStart(2, '0')
 
 /** Current local time as ISODateTime. UI/store only; never call from engine code. */
 export function nowLocal(): ISODateTime {
+  // Testing aid, same as the original planner's ?today= / ?now=: open the app with
+  // ?now=2026-12-05T16:30 to pin the clock.
+  if (typeof location !== 'undefined') {
+    const pinned = new URLSearchParams(location.search).get('now')
+    if (pinned && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(pinned)) return pinned
+  }
   return fromDate(new Date())
 }
 

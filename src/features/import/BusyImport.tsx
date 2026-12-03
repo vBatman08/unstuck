@@ -1,0 +1,145 @@
+// Section B: busy times from a calendar. Study blocks shrink around these events.
+import { useState } from 'react'
+import { RefreshCw } from 'lucide-react'
+import { busyEvents, parseIcs } from '../../engine/ics'
+import { addDays, dateOf, fmtDue, newId } from '../../engine/time'
+import { fetchFeed } from '../../lib/fetchFeed'
+import { useNow, useStore } from '../../store'
+import type { BusyEvent, CalendarFeed } from '../../types'
+import { Button, Card, SectionHeader, Stack, Text, TextInput, useToast } from '../../ui'
+import { FeedSource } from './FeedSource'
+import { FileButton } from './FileButton'
+
+const DAYS = 120
+const PRIVACY_LINE =
+  'The link is kept on this device. Fetching it passes through our relay, which does not store or log it. Uploading the file instead involves no server.'
+const evWord = (n: number) => `${n} ${n === 1 ? 'event' : 'events'}`
+
+export function BusyImport() {
+  const now = useNow()
+  const today = dateOf(now)
+  const state = useStore((s) => s.state)
+  const act = useStore((s) => s.act)
+  const toast = useToast()
+  const [found, setFound] = useState<{ events: BusyEvent[]; url?: string; label: string; text: string } | null>(null)
+  const [error, setError] = useState('')
+  const [busyId, setBusyId] = useState('')
+  const feeds = state.feeds.filter((f) => f.kind === 'busy')
+
+  const eventsFrom = (text: string, id: string) => busyEvents(parseIcs(text), id, today, addDays(today, DAYS))
+
+  const refresh = (feed: CalendarFeed, text: string) => {
+    const events = eventsFrom(text, feed.id)
+    act.setBusy({ calendarId: feed.id, events })
+    act.updateFeed({ id: feed.id, patch: { lastImported: now } })
+    toast.show(`Refreshed ${feed.label}: ${evWord(events.length)} in the next ${DAYS} days`)
+  }
+
+  const refreshLink = async (feed: CalendarFeed) => {
+    if (!feed.url) return
+    setError('')
+    setBusyId(feed.id)
+    try {
+      refresh(feed, await fetchFeed(feed.url))
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Couldn't refresh that calendar.")
+    } finally {
+      setBusyId('')
+    }
+  }
+
+  const save = () => {
+    if (!found) return
+    const id = newId()
+    act.addFeed({ id, kind: 'busy', label: found.label.trim() || 'Calendar', ...(found.url ? { url: found.url } : {}), lastImported: now })
+    const events = eventsFrom(found.text, id)
+    act.setBusy({ calendarId: id, events })
+    toast.show(`Saved. Study blocks now shrink around ${evWord(events.length)}.`)
+    setFound(null)
+  }
+
+  const remove = (feed: CalendarFeed) => {
+    const events = state.busy.filter((e) => e.calendarId === feed.id)
+    act.removeFeed({ id: feed.id })
+    toast.show(`Removed ${feed.label}`, {
+      action: {
+        label: 'Undo',
+        onClick: () => {
+          act.addFeed(feed)
+          act.setBusy({ calendarId: feed.id, events })
+        },
+      },
+    })
+  }
+
+  return (
+    <Stack gap={4}>
+      <SectionHeader title="Busy times from your calendar" />
+      <Text>
+        Paste a calendar's private iCal link (in Google Calendar: Settings, your calendar, "Secret address in iCal format"; Apple and Outlook have the same) or upload an .ics file. Study blocks will shrink around those events.
+      </Text>
+      {found ? (
+        <Card>
+          <Stack gap={3}>
+            <Text strong>
+              Found {evWord(found.events.length)} in the next {DAYS} days
+            </Text>
+            {found.events.length === 0 ? <Text variant="small" muted>Nothing will change. Check that you copied the right calendar.</Text> : null}
+            <TextInput label="Name for this calendar" value={found.label} onChange={(label) => setFound({ ...found, label })} />
+            <div className="imp-actions">
+              <Button onClick={save}>Save this calendar</Button>
+              <Button variant="ghost" onClick={() => setFound(null)}>
+                Discard
+              </Button>
+            </div>
+          </Stack>
+        </Card>
+      ) : (
+        <FeedSource
+          linkLabel="Calendar link"
+          linkHint={PRIVACY_LINE}
+          fetchLabel="Find events"
+          onLoaded={(text, url) => {
+            const events = eventsFrom(text, 'preview')
+            setError('')
+            setFound({ events, url, label: 'Calendar', text })
+          }}
+        />
+      )}
+      {error ? (
+        <p className="imp-error" role="alert">
+          {error}
+        </p>
+      ) : null}
+      {feeds.length > 0 ? (
+        <Stack gap={2}>
+          <Text strong>Saved calendars</Text>
+          <ul className="imp-list" aria-label="Saved busy calendars">
+            {feeds.map((f) => (
+              <li key={f.id} className="imp-row">
+                <Stack gap={2}>
+                  <Text strong>{f.label}</Text>
+                  <Text variant="small" muted>
+                    {`${evWord(state.busy.filter((e) => e.calendarId === f.id).length)}. ${f.lastImported ? `Last refreshed ${fmtDue(f.lastImported)}` : 'Never refreshed'}`}
+                  </Text>
+                  <div className="imp-actions">
+                    {f.url ? (
+                      <Button variant="secondary" icon={<RefreshCw aria-hidden="true" />} disabled={busyId === f.id} onClick={() => void refreshLink(f)}>
+                        {busyId === f.id ? 'Refreshing...' : 'Refresh'}
+                      </Button>
+                    ) : (
+                      <FileButton label="Refresh from file" accept=".ics,text/calendar,text/plain" onText={(t) => refresh(f, t)} onError={setError} />
+                    )}
+                    <Button variant="ghost" onClick={() => remove(f)}>
+                      Remove
+                    </Button>
+                  </div>
+                </Stack>
+              </li>
+            ))}
+          </ul>
+        </Stack>
+      ) : null}
+    </Stack>
+  )
+}

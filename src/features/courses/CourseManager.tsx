@@ -1,0 +1,194 @@
+// Classes: colour, name, daily homework minutes and weekdays. Add, edit, delete (with confirm and Undo).
+//   import CourseManager from 'src/features/courses/CourseManager'  (named export also available)
+//   <CourseManager />   no props; renders inline, its editor opens in a Sheet.
+import { useState } from 'react'
+import type { CSSProperties } from 'react'
+import { Check, Pencil, Plus } from 'lucide-react'
+import { fmtMin, newId } from '../../engine/time'
+import { useStore } from '../../store'
+import { Button, Card, ChipGroup, ConfirmDialog, EmptyState, IconButton, MinutesStepper, Sheet, Stack, Text, TextInput, useToast } from '../../ui'
+import type { Course } from '../../types'
+import { describeDays } from '../tasks/taskLogic'
+import './courses.css'
+
+const DAY_CHIPS = [
+  { value: '1', label: 'Mon' },
+  { value: '2', label: 'Tue' },
+  { value: '3', label: 'Wed' },
+  { value: '4', label: 'Thu' },
+  { value: '5', label: 'Fri' },
+  { value: '6', label: 'Sat' },
+  { value: '0', label: 'Sun' },
+]
+
+const COLOURS = [0, 1, 2, 3, 4, 5, 6, 7]
+
+function summary(c: Course): string {
+  if (c.dailyHomeworkMin <= 0 || c.homeworkDays.length === 0) return 'No daily homework'
+  return `${fmtMin(c.dailyHomeworkMin)} homework on ${describeDays(c.homeworkDays)}`
+}
+
+export function Swatch({ color }: { color: number }) {
+  return <span className="cm-swatch" style={{ '--sw': `var(--course-${((color % 8) + 8) % 8})` } as CSSProperties} aria-hidden="true" />
+}
+
+export function CourseManager() {
+  const courses = useStore((s) => s.state.courses)
+  const tasks = useStore((s) => s.state.tasks)
+  const act = useStore((s) => s.act)
+  const toast = useToast()
+  const [editing, setEditing] = useState<Course | 'new' | undefined>()
+  const [name, setName] = useState('')
+  const [color, setColor] = useState(0)
+  const [minutes, setMinutes] = useState(0)
+  const [days, setDays] = useState<string[]>(['1', '2', '3', '4', '5'])
+  const [tried, setTried] = useState(false)
+  const [confirmDelete, setConfirmDelete] = useState(false)
+
+  const openNew = () => {
+    const used = new Set(courses.map((c) => c.color))
+    setName('')
+    setColor(COLOURS.find((i) => !used.has(i)) ?? courses.length % 8)
+    setMinutes(0)
+    setDays(['1', '2', '3', '4', '5'])
+    setTried(false)
+    setEditing('new')
+  }
+  const openEdit = (c: Course) => {
+    setName(c.name)
+    setColor(c.color)
+    setMinutes(c.dailyHomeworkMin)
+    setDays(c.homeworkDays.map(String))
+    setTried(false)
+    setEditing(c)
+  }
+  const close = () => {
+    setEditing(undefined)
+    setConfirmDelete(false)
+  }
+
+  const save = () => {
+    if (!name.trim()) {
+      setTried(true)
+      return
+    }
+    const fields = { name: name.trim(), color, dailyHomeworkMin: minutes, homeworkDays: days.map(Number) }
+    if (editing === 'new') {
+      act.addCourse({ id: newId(), ...fields })
+      toast.show(`Added ${fields.name}`)
+    } else if (editing) {
+      const prev = editing
+      act.updateCourse({ id: prev.id, patch: fields })
+      toast.show(`Saved ${fields.name}`, {
+        action: { label: 'Undo', onClick: () => act.updateCourse({ id: prev.id, patch: { name: prev.name, color: prev.color, dailyHomeworkMin: prev.dailyHomeworkMin, homeworkDays: prev.homeworkDays } }) },
+      })
+    }
+    close()
+  }
+
+  const doDelete = () => {
+    if (!editing || editing === 'new') return
+    const course = editing
+    const affected = tasks.filter((t) => t.courseId === course.id).map((t) => t.id)
+    act.deleteCourse({ id: course.id })
+    toast.show(`Deleted ${course.name}. Its tasks stay without a class.`, {
+      action: {
+        label: 'Undo',
+        onClick: () => {
+          act.addCourse(course)
+          affected.forEach((id) => act.updateTask({ id, patch: { courseId: course.id } }))
+        },
+      },
+    })
+    close()
+  }
+
+  const count = editing && editing !== 'new' ? tasks.filter((t) => t.courseId === editing.id).length : 0
+
+  return (
+    <Stack gap={4}>
+      {courses.length === 0 ? (
+        <EmptyState title="Add your first class" action={<Button icon={<Plus aria-hidden="true" />} onClick={openNew}>Add a class</Button>}>
+          Classes group your work and set daily homework time.
+        </EmptyState>
+      ) : (
+        <>
+          <ul className="cm-list" aria-label="Classes">
+            {courses.map((c) => (
+              <li key={c.id}>
+                <Card>
+                  <div className="cm-row">
+                    <Swatch color={c.color} />
+                    <div className="cm-main">
+                      <strong>{c.name}</strong>
+                      <Text variant="small" muted>
+                        {summary(c)}
+                      </Text>
+                    </div>
+                    <IconButton aria-label={`Edit ${c.name}`} icon={<Pencil aria-hidden="true" />} onClick={() => openEdit(c)} />
+                  </div>
+                </Card>
+              </li>
+            ))}
+          </ul>
+          <div>
+            <Button variant="secondary" icon={<Plus aria-hidden="true" />} onClick={openNew}>
+              Add a class
+            </Button>
+          </div>
+        </>
+      )}
+
+      <Sheet
+        open={editing !== undefined}
+        onClose={close}
+        title={editing === 'new' ? 'Add a class' : 'Edit class'}
+        footer={
+          <>
+            {editing && editing !== 'new' ? (
+              <Button variant="danger" onClick={() => setConfirmDelete(true)}>
+                Delete
+              </Button>
+            ) : null}
+            <Button onClick={save}>Save class</Button>
+          </>
+        }
+      >
+        <Stack gap={4}>
+          <TextInput label="Class name" value={name} onChange={setName} placeholder="Econ 101" error={tried && !name.trim() ? 'Give the class a name.' : undefined} />
+          <fieldset className="cm-colours">
+            <legend>Colour</legend>
+            {COLOURS.map((i) => (
+              <button
+                key={i}
+                type="button"
+                className="cm-colour"
+                style={{ '--sw': `var(--course-${i})` } as CSSProperties}
+                aria-label={`Colour ${i + 1}`}
+                aria-pressed={color === i}
+                onClick={() => setColor(i)}
+              >
+                {color === i ? <Check aria-hidden="true" /> : null}
+              </button>
+            ))}
+          </fieldset>
+          <MinutesStepper label="Daily homework (0 = none)" value={minutes} step={5} min={0} max={240} onChange={setMinutes} />
+          <ChipGroup label="Homework days" multiple options={DAY_CHIPS} value={days} onChange={setDays} />
+        </Stack>
+      </Sheet>
+      <ConfirmDialog
+        open={confirmDelete}
+        title={editing && editing !== 'new' ? `Delete ${editing.name}?` : 'Delete class?'}
+        confirmLabel="Delete class"
+        danger
+        onConfirm={doDelete}
+        onCancel={() => setConfirmDelete(false)}
+      >
+        {count > 0 ? `Its ${count} ${count === 1 ? 'task stays' : 'tasks stay'} in your list without a class. ` : ''}
+        Daily homework for this class stops being planned. You will get an Undo for a few seconds.
+      </ConfirmDialog>
+    </Stack>
+  )
+}
+
+export default CourseManager

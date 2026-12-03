@@ -1,0 +1,37 @@
+.alloc-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+.alloc-meta {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+.alloc-line {
+  font-variant-numeric: tabular-nums;
+}
+.alloc-flag {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  align-self: flex-start;
+  font-weight: 650;
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-sm);
+  border: var(--border-w) solid currentColor;
+}
+.alloc-flag svg {
+  width: 1em;
+  height: 1em;
+  flex: none;
+}
+.alloc-flag--late {
+  color: var(--critical);
+  background: var(--critical-bg);
+}
+.alloc-flag--behind {
+  color: var(--warn);
+  background: var(--warn-bg);
+}

@@ -1,0 +1,26 @@
+/* Import feature layout. Tokens only. */
+.imp-error {
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  border: 2px solid var(--critical);
+  border-radius: var(--radius-md);
+  background: var(--critical-bg);
+  color: var(--critical);
+  font-size: var(--fs-base);
+}
+.imp-linkform { display: flex; flex-direction: column; gap: var(--space-3); align-items: flex-start; }
+.imp-linkform .u-field { width: 100%; }
+.imp-or { display: flex; flex-direction: column; gap: var(--space-2); align-items: flex-start; color: var(--text-muted); font-size: var(--fs-sm); }
+.imp-details { border: var(--border-w) solid var(--border); border-radius: var(--radius-md); padding: 0 var(--space-4); background: var(--surface); }
+.imp-details > summary { min-height: var(--tap); display: flex; align-items: center; cursor: pointer; font-weight: 600; }
+.imp-details[open] { padding-bottom: var(--space-4); }
+.imp-details[open] > summary { margin-bottom: var(--space-2); }
+.imp-actions { display: flex; flex-wrap: wrap; gap: var(--space-3); }
+.imp-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-3); }
+.imp-row { padding: var(--space-4); background: var(--surface); border: var(--border-w) solid var(--border); border-radius: var(--radius-md); }
+.imp-row--out { background: var(--surface-2); }
+.imp-check { display: inline-flex; align-items: center; justify-content: center; min-width: var(--tap); min-height: var(--tap); flex: none; }
+.imp-check input { width: 24px; height: 24px; accent-color: var(--accent); margin: 0; }
+.imp-confirm { position: sticky; bottom: calc(var(--tabbar-h) + var(--safe-bottom)); display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-3) 0; background: var(--bg); }
+@media (min-width: 900px) { .imp-confirm { bottom: 0; } }
+.imp-links { display: flex; flex-direction: column; gap: var(--space-8); }

@@ -1,0 +1,46 @@
+import { useState } from 'react'
+import { notificationSupport, requestNotificationPermission } from '../../lib/notify'
+import type { NotificationSupport } from '../../lib/notify'
+import { useStore } from '../../store'
+import { Button, Card, SectionHeader, Stack, Text, Toggle } from '../../ui'
+
+function permissionNote(s: NotificationSupport): string {
+  switch (s) {
+    case 'granted':
+      return 'Notifications are allowed for this app.'
+    case 'needs-install':
+      return 'On iPhone, reminders work after you add Unstuck to your Home Screen.'
+    case 'denied':
+      return "Notifications are blocked for this site. To allow them, open your browser's site settings, find Notifications for this site, and set it to Allow. Then come back here."
+    case 'unsupported':
+      return "This browser can't show notifications, so reminders will not appear."
+    default:
+      return 'Your browser needs your permission before reminders can appear.'
+  }
+}
+
+export function RemindersCard() {
+  const reminders = useStore((s) => s.state.settings.reminders)
+  const act = useStore((s) => s.act)
+  const [support, setSupport] = useState<NotificationSupport>(() => notificationSupport())
+  return (
+    <Card>
+      <Stack gap={4}>
+        <SectionHeader title="Reminders" />
+        <Toggle label="When a study block starts" checked={reminders.blockStart} onChange={(blockStart) => act.updateSettings({ reminders: { blockStart } })} />
+        <Toggle label="When I'm falling behind" checked={reminders.fallingBehind} onChange={(fallingBehind) => act.updateSettings({ reminders: { fallingBehind } })} />
+        <Text variant="small">{permissionNote(support)}</Text>
+        {support === 'default' ? (
+          <div>
+            <Button variant="secondary" onClick={() => void requestNotificationPermission().then(setSupport)}>
+              Turn on notifications
+            </Button>
+          </div>
+        ) : null}
+        <Text variant="small" muted>
+          For now reminders only arrive while the app is open or was open recently.
+        </Text>
+      </Stack>
+    </Card>
+  )
+}

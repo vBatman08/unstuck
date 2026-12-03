@@ -1,0 +1,104 @@
+import { useState } from 'react'
+import { Download, Trash2, Upload } from 'lucide-react'
+import { downloadBackup, parseBackup } from '../../lib/backup'
+import { useNow, useStore } from '../../store'
+import type { AppState } from '../../types'
+import { Button, Card, ConfirmDialog, SectionHeader, Stack, Text, useToast } from '../../ui'
+import { FileButton } from '../import/FileButton'
+
+export function DataCard() {
+  const state = useStore((s) => s.state)
+  const act = useStore((s) => s.act)
+  const now = useNow()
+  const toast = useToast()
+  const [restore, setRestore] = useState<AppState | null>(null)
+  const [error, setError] = useState('')
+  const [erase, setErase] = useState(false)
+
+  const backup = () => {
+    downloadBackup(state, now)
+    toast.show('Backup downloaded')
+  }
+  const undoTo = (prev: AppState, msg: string) => toast.show(msg, { action: { label: 'Undo', onClick: () => act.replaceAll(prev) } })
+
+  return (
+    <Card>
+      <Stack gap={4}>
+        <SectionHeader title="Your data" />
+        <Text variant="small">
+          Only in this browser. Clearing site data or not opening the app for a few weeks on iPhone can remove it, so keep a backup or install the app.
+        </Text>
+        <div className="set-actions">
+          <Button variant="secondary" icon={<Download aria-hidden="true" />} onClick={backup}>
+            Download a backup
+          </Button>
+          <FileButton
+            label="Restore from a backup"
+            accept=".json,application/json"
+            icon={<Upload aria-hidden="true" />}
+            onError={setError}
+            onText={(text) => {
+              const r = parseBackup(text)
+              if (r.ok) {
+                setError('')
+                setRestore(r.state)
+              } else setError(r.error)
+            }}
+          />
+          <Button variant="danger" icon={<Trash2 aria-hidden="true" />} onClick={() => setErase(true)}>
+            Erase everything
+          </Button>
+        </div>
+        {error ? (
+          <p className="imp-error" role="alert">
+            {error}
+          </p>
+        ) : null}
+      </Stack>
+
+      <ConfirmDialog
+        open={restore !== null}
+        title="Replace everything with this backup?"
+        confirmLabel="Replace everything"
+        danger
+        onCancel={() => setRestore(null)}
+        onConfirm={() => {
+          if (restore) {
+            const prev = state
+            act.replaceAll(restore)
+            undoTo(prev, 'Backup restored')
+          }
+          setRestore(null)
+        }}
+      >
+        This replaces your classes, tasks, study times and settings with what is in the backup file. You can undo it for a few seconds afterwards, or download a backup of what you have now first.
+        <div className="set-gap">
+          <Button variant="secondary" icon={<Download aria-hidden="true" />} onClick={backup}>
+            Download a backup first
+          </Button>
+        </div>
+      </ConfirmDialog>
+
+      <ConfirmDialog
+        open={erase}
+        title="Erase everything?"
+        confirmLabel="Erase everything"
+        danger
+        onCancel={() => setErase(false)}
+        onConfirm={() => {
+          const prev = state
+          act.resetAll()
+          setErase(false)
+          undoTo(prev, 'Everything erased')
+        }}
+      >
+        This removes all your classes, tasks, study times, calendars and history from this browser. It cannot be recovered afterwards unless you have a backup.
+        <div className="set-gap">
+          <Button variant="secondary" icon={<Download aria-hidden="true" />} onClick={backup}>
+            Download a backup first
+          </Button>
+        </div>
+      </ConfirmDialog>
+    </Card>
+  )
+}
