@@ -1,11 +1,11 @@
 // Homework from earlier days that was never checked off. Opens itself when the route says ?earlier=1.
 import { useEffect, useRef, useState } from 'react'
-import { ChevronDown, ChevronRight } from 'lucide-react'
 import type { UncheckedHomework } from '../../types'
 import { fmtDate, fmtMin } from '../../engine/time'
 import { navigate } from '../../lib/router'
 import { useStore } from '../../store'
-import { Badge, Button, Card, List, ListRow, useToast } from '../../ui'
+import { Button, Disclosure, useToast } from '../../ui'
+import { ItemRow } from '../items/ItemRow'
 
 export function EarlierHomework({ items, forceOpen }: { items: UncheckedHomework[]; forceOpen: boolean }) {
   const act = useStore((s) => s.act)
@@ -28,67 +28,49 @@ export function EarlierHomework({ items, forceOpen }: { items: UncheckedHomework
   if (items.length === 0) return null
 
   return (
-    <section ref={ref} className="earlier">
-      <Button
-        variant="ghost"
-        fullWidth
-        aria-expanded={open}
-        icon={open ? <ChevronDown aria-hidden="true" /> : <ChevronRight aria-hidden="true" />}
-        onClick={() => setUserOpen(!open)}
-      >
-        Earlier homework, {items.length} unchecked
-      </Button>
-      {open ? (
-        <Card padding="flush">
-          <List label="Earlier, unchecked homework">
-            {items.map((h) => {
-              const course = courses.find((c) => c.id === h.courseId)
-              const undo = () => act.undoWork({ date: h.date, homeworkCourseId: h.courseId })
-              return (
-                <ListRow
-                  key={`${h.date}|${h.courseId}`}
-                  accent={course?.color}
-                  title={
-                    <span className="alloc-title">
-                      {course ? <Badge course={course.color}>{course.name}</Badge> : null}
-                      <span>Homework</span>
-                    </span>
-                  }
-                  subtitle={
-                    <span className="earlier-sub">
-                      <span>
-                        {fmtDate(h.date)}, {fmtMin(h.minutes)}
-                      </span>
-                    <span className="earlier-actions">
-                      <Button
-                        variant="secondary"
-                        aria-label={`Done: ${course?.name ?? ''} homework from ${fmtDate(h.date)}`}
-                        onClick={() => {
-                          act.completeHomework({ courseId: h.courseId, date: h.date, minutes: h.minutes })
-                          toast.show(`Checked off ${course?.name ?? 'homework'} from ${fmtDate(h.date)}.`, { action: { label: 'Undo', onClick: undo } })
-                        }}
-                      >
-                        Done
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        aria-label={`Nothing assigned: ${course?.name ?? ''} homework from ${fmtDate(h.date)}`}
-                        onClick={() => {
-                          act.noHomework({ courseId: h.courseId, date: h.date })
-                          toast.show(`Marked ${course?.name ?? 'homework'} from ${fmtDate(h.date)} as nothing assigned.`, { action: { label: 'Undo', onClick: undo } })
-                        }}
-                      >
-                        Nothing assigned
-                      </Button>
-                    </span>
-                    </span>
-                  }
-                />
-              )
-            })}
-          </List>
-        </Card>
-      ) : null}
+    <section ref={ref} className="earlier" aria-label="Earlier, unchecked homework">
+      <Disclosure quiet open={open} onToggle={setUserOpen} summary={`Earlier \u00b7 unchecked homework (${items.length})`}>
+        <ul className="it-rows" aria-label="Earlier, unchecked homework">
+          {items.map((h) => {
+            const course = courses.find((c) => c.id === h.courseId)
+            const undo = () => act.undoWork({ date: h.date, homeworkCourseId: h.courseId })
+            return (
+              <ItemRow
+                key={`${h.date}|${h.courseId}`}
+                tag={course ? { name: course.name, color: course.color } : undefined}
+                title="Homework"
+                meta={[`${fmtDate(h.date)}`, fmtMin(h.minutes)]}
+                trailing={
+                  <span className="earlier-actions">
+                    <Button
+                      size="tiny"
+                      variant="secondary"
+                      aria-label={`Done: ${course?.name ?? ''} homework from ${fmtDate(h.date)}`}
+                      onClick={() => {
+                        act.completeHomework({ courseId: h.courseId, date: h.date, minutes: h.minutes })
+                        toast.show(`Checked off ${course?.name ?? 'homework'} from ${fmtDate(h.date)}.`, { action: { label: 'Undo', onClick: undo } })
+                      }}
+                    >
+                      Done
+                    </Button>
+                    <Button
+                      size="tiny"
+                      variant="ghost"
+                      aria-label={`Nothing assigned: ${course?.name ?? ''} homework from ${fmtDate(h.date)}`}
+                      onClick={() => {
+                        act.noHomework({ courseId: h.courseId, date: h.date })
+                        toast.show(`Marked ${course?.name ?? 'homework'} from ${fmtDate(h.date)} as nothing assigned.`, { action: { label: 'Undo', onClick: undo } })
+                      }}
+                    >
+                      Nothing assigned
+                    </Button>
+                  </span>
+                }
+              />
+            )
+          })}
+        </ul>
+      </Disclosure>
     </section>
   )
 }

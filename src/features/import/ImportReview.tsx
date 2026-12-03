@@ -3,7 +3,7 @@ import { useMemo, useState } from 'react'
 import { ListChecks } from 'lucide-react'
 import { fmtDue } from '../../engine/time'
 import type { Course, EarlyDueRule, TaskKind } from '../../types'
-import { Button, Card, ChipGroup, MinutesStepper, NumberInput, Row, Select, Stack, Text, TextInput, TimeInput, Toggle } from '../../ui'
+import { Button, ChipGroup, Disclosure, MinutesStepper, NumberInput, Row, Select, Stack, Text, TextInput, TimeInput, Toggle } from '../../ui'
 import type { ChipOption } from '../../ui'
 import {
   CREATE,
@@ -63,37 +63,33 @@ function RowItem({ row, rows, onRows, selectMode, selected, onSelect }: {
   const moved = row.due !== row.originalDue
   return (
     <li className={`imp-row${row.include ? '' : ' imp-row--out'}`}>
-      <Row gap={3} align="start">
-        {selectMode ? (
-          <label className="imp-check">
-            <input type="checkbox" checked={selected} onChange={(e) => onSelect(e.target.checked)} />
-            <span className="u-sr-only">Select {row.title}</span>
-          </label>
-        ) : null}
-        <label className="imp-check">
-          <input type="checkbox" checked={row.include} onChange={(e) => onRows(setInclude(rows, row.uid, e.target.checked))} />
-          <span className="u-sr-only">Include {row.title}</span>
+      {selectMode ? (
+        <label className="imp-check imp-r-sel">
+          <input type="checkbox" checked={selected} onChange={(e) => onSelect(e.target.checked)} />
+          <span className="u-sr-only">Select {row.title}</span>
         </label>
-        <div className="u-grow">
-          <Stack gap={3}>
-            <TextInput label="Title" hideLabel value={row.title} onChange={(v) => onRows(setTitle(rows, row.uid, v))} />
-            <Text variant="small" muted>
-              {row.courseName ? `${row.courseName}. ` : 'No class in the feed. '}
-              Due {fmtDue(row.due)}
-              {moved ? ` (was ${fmtDue(row.originalDue)})` : ''}
-            </Text>
-            {row.existingTaskId ? (
-              <Text variant="small" strong>
-                Already in your plan: due date will update
-              </Text>
-            ) : null}
-            <ChipGroup label={`Kind of ${row.title}`} hideLabel options={KINDS} value={row.kind} onChange={(k) => onRows(setKind(rows, row.uid, k))} />
-            {row.existingTaskId ? null : (
-              <MinutesStepper label={`Estimate for ${row.title}`} hideLabel value={row.estMin} min={5} step={row.estMin >= 120 ? 30 : 15} onChange={(v) => onRows(setEstimate(rows, row.uid, v))} />
-            )}
-          </Stack>
+      ) : null}
+      <label className="imp-check imp-r-inc">
+        <input type="checkbox" checked={row.include} onChange={(e) => onRows(setInclude(rows, row.uid, e.target.checked))} />
+        <span className="u-sr-only">Include {row.title}</span>
+      </label>
+      <div className="imp-r-title">
+        <TextInput label="Title" hideLabel value={row.title} onChange={(v) => onRows(setTitle(rows, row.uid, v))} />
+        <Text variant="small" muted>
+          {row.courseName ? `${row.courseName}. ` : 'No class in the feed. '}
+          Due {fmtDue(row.due)}
+          {moved ? ` (was ${fmtDue(row.originalDue)})` : ''}
+          {row.existingTaskId ? <strong className="imp-update"> Already in your plan: due date will update</strong> : null}
+        </Text>
+      </div>
+      <div className="imp-r-kind">
+        <ChipGroup label={`Kind of ${row.title}`} hideLabel options={KINDS} value={row.kind} onChange={(k) => onRows(setKind(rows, row.uid, k))} />
+      </div>
+      {row.existingTaskId ? null : (
+        <div className="imp-r-est">
+          <MinutesStepper label={`Estimate for ${row.title}`} hideLabel value={row.estMin} min={5} step={row.estMin >= 120 ? 30 : 15} onChange={(v) => onRows(setEstimate(rows, row.uid, v))} />
         </div>
-      </Row>
+      )}
     </li>
   )
 }
@@ -137,10 +133,10 @@ export function ImportReview(p: ImportReviewProps) {
   ]
 
   return (
-    <Stack gap={5}>
-      <Card>
-        <Stack gap={2}>
-          <Text variant="title" as="h3">
+    <Stack gap={4}>
+      <div className="imp-panel">
+        <Stack gap={1}>
+          <Text strong as="h3">
             {summaryLine(summary)}
           </Text>
           <Text variant="small" muted>
@@ -148,20 +144,20 @@ export function ImportReview(p: ImportReviewProps) {
             {summary.leftOutCount > 0 ? `${summary.leftOutCount} left out.` : 'Nothing is saved until you confirm.'}
           </Text>
         </Stack>
-      </Card>
+      </div>
 
       {names.length > 0 ? (
-        <Card>
+        <div className="imp-panel">
           <Stack gap={3}>
             <Text strong>Classes in this feed</Text>
             {names.map((n) => (
               <Select key={n} label={n} value={p.mapping[n] ?? NONE} options={classOptions(n)} onChange={(v) => p.onMapping({ ...p.mapping, [n]: v })} />
             ))}
           </Stack>
-        </Card>
+        </div>
       ) : null}
 
-      <Card>
+      <div className="imp-panel">
         <Stack gap={3}>
           <Toggle
             label="Due early in the morning counts as the evening before"
@@ -183,7 +179,7 @@ export function ImportReview(p: ImportReviewProps) {
             </div>
           )}
         </Stack>
-      </Card>
+      </div>
 
       <Row justify="between" wrap>
         <Text strong>Assignments</Text>
@@ -200,8 +196,8 @@ export function ImportReview(p: ImportReviewProps) {
       </Row>
 
       {selectMode ? (
-        <Card tone="sunken">
-          <Stack gap={4}>
+        <div className="imp-panel imp-panel--sunken">
+          <Stack gap={3}>
             <Row justify="between" wrap>
               <Text strong>{selected.size} selected</Text>
               <Row gap={2} wrap>
@@ -238,10 +234,10 @@ export function ImportReview(p: ImportReviewProps) {
               </Button>
             </div>
           </Stack>
-        </Card>
+        </div>
       ) : null}
 
-      <ul className="imp-list" aria-label="Assignments to review">
+      <ul className="imp-list imp-table" aria-label="Assignments to review">
         {main.map((r) => (
           <RowItem key={r.uid} {...rowProps(r)} />
         ))}
@@ -249,24 +245,25 @@ export function ImportReview(p: ImportReviewProps) {
       {main.length === 0 ? <Text muted>Everything in this feed starts left out. Open "Left out" below to bring items back.</Text> : null}
 
       {out.length > 0 ? (
-        <details className="imp-details">
-          <summary>Left out ({out.length})</summary>
-          <Text variant="small" muted>
-            Already past due, or deleted from your plan before. Turn one on to bring it back.
-          </Text>
-          <ul className="imp-list" aria-label="Left out assignments">
-            {out.map((r) => (
-              <RowItem key={r.uid} {...rowProps(r)} />
-            ))}
-          </ul>
-        </details>
+        <Disclosure summary={`Left out (${out.length})`}>
+          <Stack gap={2}>
+            <Text variant="small" muted>
+              Already past due, or deleted from your plan before. Turn one on to bring it back.
+            </Text>
+            <ul className="imp-list imp-table" aria-label="Left out assignments">
+              {out.map((r) => (
+                <RowItem key={r.uid} {...rowProps(r)} />
+              ))}
+            </ul>
+          </Stack>
+        </Disclosure>
       ) : null}
 
       <div className="imp-confirm">
-        <Button size="lg" fullWidth disabled={summary.count === 0} onClick={p.onConfirm}>
+        <Button disabled={summary.count === 0} onClick={p.onConfirm}>
           {confirmLabel(summary)}
         </Button>
-        <Button variant="ghost" fullWidth onClick={p.onCancel}>
+        <Button variant="ghost" onClick={p.onCancel}>
           Cancel and discard
         </Button>
       </div>

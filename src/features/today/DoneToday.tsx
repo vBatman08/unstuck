@@ -1,6 +1,7 @@
 // Work recorded today. Un-checking an item undoes it.
 import type { DoneItem } from './logic'
-import { useToast, Card, CheckCircle, List, ListRow, SectionHeader, Badge } from '../../ui'
+import { CheckCircle, useToast } from '../../ui'
+import { ItemRow } from '../items/ItemRow'
 import { fmtDate, fmtMin } from '../../engine/time'
 import { useStore } from '../../store'
 
@@ -31,41 +32,36 @@ export function DoneToday({ items, today }: { items: DoneItem[]; today: string }
 
   const total = items.reduce((n, i) => n + i.minutes, 0)
   return (
-    <section>
-      <SectionHeader title="Done today" subtitle={`${items.length} ${items.length === 1 ? 'item' : 'items'}, ${fmtMin(total)} logged`} />
-      <Card padding="flush">
-        <List label="Done today">
-          {items.map((it) => (
-            <ListRow
+    <section aria-label="Done today">
+      <h3 className="sc-sec-label">
+        Done today <span className="sc-sec-sub">{items.length} {items.length === 1 ? 'item' : 'items'} · {fmtMin(total)} logged</span>
+      </h3>
+      <ul className="it-rows" aria-label="Done today">
+        {items.map((it) => {
+          const hw = it.kind === 'homework'
+          return (
+            <ItemRow
               key={it.key}
               done
-              accent={it.courseColor}
-              leading={
+              lead={
                 <CheckCircle
                   checked
                   silent
                   onChange={() => undo(it)}
-                  label={`Undo ${it.kind === 'homework' ? `${it.courseName ?? ''} homework` : it.title}${it.chunkTitle ? `, ${it.chunkTitle}` : ''}`}
+                  label={`Undo ${hw ? `${it.courseName ?? ''} homework` : it.title}${it.chunkTitle ? `, ${it.chunkTitle}` : ''}`}
                 />
               }
-              title={
-                <span className="alloc-title">
-                  {it.courseName ? <Badge course={it.courseColor}>{it.courseName}</Badge> : null}
-                  <span>{it.title}</span>
-                </span>
-              }
-              subtitle={[
-                it.chunkTitle,
+              tag={it.courseName ? { name: it.courseName, color: it.courseColor ?? 0 } : undefined}
+              title={hw ? 'Homework' : it.chunkTitle && it.chunkTitle !== it.title ? `${it.title}: ${it.chunkTitle}` : it.title}
+              meta={[
                 it.nothingAssigned ? 'Nothing assigned' : fmtMin(it.minutes),
                 it.date > today ? `for ${fmtDate(it.date)}, counted as working ahead` : undefined,
                 it.taskFinished ? 'Task finished' : undefined,
-              ]
-                .filter(Boolean)
-                .join(', ')}
+              ]}
             />
-          ))}
-        </List>
-      </Card>
+          )
+        })}
+      </ul>
     </section>
   )
 }

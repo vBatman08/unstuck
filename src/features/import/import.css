@@ -2,25 +2,45 @@
 .imp-error {
   margin: 0;
   padding: var(--space-3) var(--space-4);
-  border: 2px solid var(--critical);
-  border-radius: var(--radius-md);
+  border: var(--border-w) solid var(--critical);
+  border-radius: var(--radius-sm);
   background: var(--critical-bg);
   color: var(--critical);
   font-size: var(--fs-base);
 }
-.imp-linkform { display: flex; flex-direction: column; gap: var(--space-3); align-items: flex-start; }
-.imp-linkform .u-field { width: 100%; }
-.imp-or { display: flex; flex-direction: column; gap: var(--space-2); align-items: flex-start; color: var(--text-muted); font-size: var(--fs-sm); }
-.imp-details { border: var(--border-w) solid var(--border); border-radius: var(--radius-md); padding: 0 var(--space-4); background: var(--surface); }
-.imp-details > summary { min-height: var(--tap); display: flex; align-items: center; cursor: pointer; font-weight: 600; }
-.imp-details[open] { padding-bottom: var(--space-4); }
-.imp-details[open] > summary { margin-bottom: var(--space-2); }
-.imp-actions { display: flex; flex-wrap: wrap; gap: var(--space-3); }
-.imp-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-3); }
-.imp-row { padding: var(--space-4); background: var(--surface); border: var(--border-w) solid var(--border); border-radius: var(--radius-md); }
+.imp-h { font-size: var(--fs-lg); line-height: var(--lh-tight); margin: 0; }
+.imp-line { margin: 0; }
+.imp-sep { border-top: var(--border-w) solid var(--border); }
+.imp-linkform { display: flex; gap: var(--space-3); align-items: flex-start; flex-wrap: wrap; }
+.imp-linkform .u-field { flex: 1 1 220px; }
+.imp-actions { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: center; }
+.imp-saved { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-3) var(--space-4); background: var(--accent-soft); border-radius: var(--radius-sm); }
+.imp-saved .u-text { margin: 0; }
+
+/* Saved calendars: one compact row each */
+.imp-list { list-style: none; margin: 0; padding: 0; }
+.imp-feed { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-4); padding: var(--space-3) 0; border-top: var(--border-w) solid var(--border); }
+.imp-feed:first-child { border-top: 0; }
+.imp-feed-text { min-width: 0; }
+.imp-feed-text .u-text { margin: 0; }
+
+/* Review */
+.imp-panel { padding: var(--space-3) var(--space-4); background: var(--surface); border: var(--border-w) solid var(--border); border-radius: var(--radius-sm); }
+.imp-panel--sunken { background: var(--surface-2); }
+.imp-panel .u-text { margin: 0; }
+.imp-table { border: var(--border-w) solid var(--border); border-radius: var(--radius-sm); background: var(--surface); }
+.imp-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); padding: var(--row-pad) var(--space-3); border-top: var(--border-w) solid var(--border); }
+.imp-row:first-child { border-top: 0; }
 .imp-row--out { background: var(--surface-2); }
+.imp-r-title { flex: 1 1 180px; min-width: 0; display: flex; flex-direction: column; gap: var(--space-1); }
+.imp-r-title .u-text { margin: 0; }
+.imp-r-kind, .imp-r-est { flex: 1 1 auto; min-width: 0; }
+.imp-update { color: var(--text); }
 .imp-check { display: inline-flex; align-items: center; justify-content: center; min-width: var(--tap); min-height: var(--tap); flex: none; }
-.imp-check input { width: 24px; height: 24px; accent-color: var(--accent); margin: 0; }
-.imp-confirm { position: sticky; bottom: calc(var(--tabbar-h) + var(--safe-bottom)); display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-3) 0; background: var(--bg); }
-@media (min-width: 900px) { .imp-confirm { bottom: 0; } }
-.imp-links { display: flex; flex-direction: column; gap: var(--space-8); }
+.imp-check input { width: 18px; height: 18px; accent-color: var(--accent); margin: 0; }
+@media (min-width: 900px) {
+  .imp-row { display: grid; grid-template-columns: auto 1fr auto auto; }
+  .imp-row:has(.imp-r-sel) { grid-template-columns: auto auto 1fr auto auto; }
+  .imp-r-kind, .imp-r-est { flex: none; }
+}
+.imp-confirm { position: sticky; bottom: var(--safe-bottom); display: flex; flex-wrap: wrap; gap: var(--space-3); padding: var(--space-3) 0; background: var(--bg); }

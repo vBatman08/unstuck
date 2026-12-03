@@ -1,7 +1,7 @@
 // Pure helpers for "pieces": one scheduled allocation, or a chunk opened on its own, described in
 // plain terms the UI can show. No React, no clock reads: the caller passes `now`.
 import type { Allocation, AppState, Chunk, ClockTime, ISODate, ISODateTime, PlannedBlock, Task } from '../../types'
-import { clockToMin, fmtClock, fmtDue, fmtMin, minToClock, timeOf } from '../../engine/time'
+import { clockToMin, dateOf, fmtClock, fmtDate, fmtMin, minToClock, timeOf } from '../../engine/time'
 
 export interface Piece {
   /** Unique within one list. */
@@ -176,11 +176,36 @@ export function pieceName(piece: Piece): string {
   return piece.chunkTitle && piece.chunkTitle !== piece.title ? `${piece.title}, ${piece.chunkTitle}` : piece.title
 }
 
-/** One meta line for a list row: "7:00pm to 7:30pm, 30m. Finish by Tue 10:00am".
- * Compact rows (inside day cards) leave out the due part. Late pieces say so in a flag instead. */
-export function pieceMetaLine(piece: Piece, compact = false): string {
-  const when = piece.start && piece.end ? `${fmtClock(piece.start)} to ${fmtClock(piece.end)}, ` : ''
-  const base = `${when}${fmtMin(piece.minutes)}`
-  if (compact || !piece.due || piece.late) return base
-  return `${base}. Finish by ${fmtDue(piece.due)}`
+/** 'Dec 8' from an ISO date. */
+export const fmtShortDate = (date: ISODate): string => fmtDate(date).split(' ').slice(1).join(' ')
+
+export interface MetaParts {
+  /** '7:00pm-7:30pm', when the piece has a clock time. */
+  range?: string
+  /** '30m' */
+  length: string
+  /** 'finish by Dec 8' (not late). */
+  finishBy?: string
+  /** 'was due Dec 8' (late; the row shows it after a LATE marker). */
+  wasDue?: string
+  /** '2h 50m left in task', only when the piece is part of a bigger chunk. */
+  left?: string
+}
+
+/** The pieces of a row's meta line, in order: range, length, finish-by or was-due, minutes left in the task. */
+export function pieceMeta(piece: Piece): MetaParts {
+  const due = piece.due ? fmtShortDate(dateOf(piece.due)) : undefined
+  return {
+    range: piece.start && piece.end ? `${fmtClock(piece.start)}-${fmtClock(piece.end)}` : undefined,
+    length: fmtMin(piece.minutes),
+    finishBy: due && !piece.late ? `finish by ${due}` : undefined,
+    wasDue: due && piece.late ? `was due ${due}` : undefined,
+    left: piece.partial && piece.taskLeftMin > 0 ? `${fmtMin(piece.taskLeftMin)} left in task` : undefined,
+  }
+}
+
+/** Row title: 'Task title: chunk title', just the task title when the chunk repeats it, 'Homework' for homework. */
+export function pieceRowTitle(piece: Piece): string {
+  if (piece.kind === 'homework') return 'Homework'
+  return piece.chunkTitle && piece.chunkTitle !== piece.title ? `${piece.title}: ${piece.chunkTitle}` : piece.title
 }

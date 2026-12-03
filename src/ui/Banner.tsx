@@ -1,7 +1,8 @@
-// Banner: renders one CoachMessage from the engine. Level is shown by icon + word + border style,
-// never colour alone (critical = solid heavy border, warn = dashed, ahead/info = thin).
+// Banner: the planner's .alert. Renders one CoachMessage from the engine: tinted background, a small
+// inline level word + icon (so colour is never the only signal), the text, and the FixAction buttons
+// inline at the right as tiny buttons (they wrap under the text on narrow screens).
 //   <Banner message={msg} onAction={(action) => handleFix(action)} />
-// Its FixAction buttons carry action.label; the first is emphasised as the cheapest fix.
+// The first FixAction is emphasised as the cheapest fix.
 import type { ReactNode } from 'react'
 import { CircleAlert, Info, TrendingUp, TriangleAlert } from 'lucide-react'
 import type { CoachMessage, FixAction } from '../types'
@@ -24,20 +25,23 @@ export function Banner({ message, onAction }: BannerProps) {
   const lvl = LEVELS[message.level]
   return (
     <section className={cx('u-banner', `u-banner--${message.level}`)} role={message.level === 'critical' ? 'alert' : undefined}>
-      {lvl.icon}
-      <div className="u-banner-main">
-        <span className="u-banner-label">{lvl.label}</span>
-        <p className="u-banner-text">{message.text}</p>
-        {message.actions.length > 0 ? (
-          <div className="u-banner-actions">
-            {message.actions.map((a, i) => (
-              <Button key={`${a.type}:${i}`} variant={i === 0 ? 'secondary' : 'ghost'} onClick={() => onAction(a)}>
-                {a.label}
-              </Button>
-            ))}
-          </div>
-        ) : null}
-      </div>
+      <p className="u-banner-text">
+        <span className="u-banner-label">
+          {lvl.icon}
+          {lvl.label}
+        </span>
+        <span className="u-sr-only">: </span>
+        {message.text}
+      </p>
+      {message.actions.length > 0 ? (
+        <div className="u-banner-actions">
+          {message.actions.map((a, i) => (
+            <Button key={`${a.type}:${i}`} size="tiny" variant={i === 0 ? 'secondary' : 'ghost'} onClick={() => onAction(a)}>
+              {a.label}
+            </Button>
+          ))}
+        </div>
+      ) : null}
     </section>
   )
 }

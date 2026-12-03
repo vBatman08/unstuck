@@ -1,28 +1,27 @@
-// The three ways to bring in a calendar: paste a link, upload an .ics file, or paste the file's text.
+// The ways to bring in a calendar, kept short: one line of text, the upload button, and two quiet disclosures
+// ("How do I get this file?" and "Paste the text instead"). With a relay the link field and its button come first.
 // It only fetches and hands back the raw text; the caller parses it.
 import { useState } from 'react'
 import type { ReactNode } from 'react'
 import { Upload } from 'lucide-react'
 import { fetchFeed, relayAvailable } from '../../lib/fetchFeed'
-import { Button, Stack, TextArea, TextInput } from '../../ui'
+import { Button, Disclosure, Stack, TextArea, TextInput } from '../../ui'
 import { FileButton } from './FileButton'
 
 export interface FeedSourceProps {
-  /** Field label for the link, e.g. "Canvas calendar feed link". */
+  /** The one line of text shown above the controls, e.g. "Assignments from Canvas: upload your calendar file." */
+  line: ReactNode
+  /** Field label for the link (relay only), e.g. "Canvas calendar feed link". */
   linkLabel: string
-  /** Shown under the link field (the privacy sentence). */
-  linkHint: string
-  /** Button that fetches the link, e.g. "Get assignments". */
+  /** Button that fetches the link (relay only), e.g. "Get assignments". */
   fetchLabel: string
-  /** Extra help shown above the link field (e.g. a "Where do I find this?" disclosure). */
-  help?: ReactNode
-  /** Shown instead of the link field when there is no relay: how to get the file. */
-  fileSteps: ReactNode
+  /** The full steps, shown under "How do I get this file?" (or "How do I get this link?" with a relay). */
+  steps: ReactNode
   /** Called with the .ics text; url is set only when it came from a link. */
   onLoaded: (text: string, url?: string) => void
 }
 
-export function FeedSource({ linkLabel, linkHint, fetchLabel, help, fileSteps, onLoaded }: FeedSourceProps) {
+export function FeedSource({ line, linkLabel, fetchLabel, steps, onLoaded }: FeedSourceProps) {
   const [url, setUrl] = useState('')
   const [pasted, setPasted] = useState('')
   const [loading, setLoading] = useState(false)
@@ -44,33 +43,43 @@ export function FeedSource({ linkLabel, linkHint, fetchLabel, help, fileSteps, o
   const relay = relayAvailable()
 
   return (
-    <Stack gap={4}>
-      {relay ? help : fileSteps}
+    <Stack gap={2}>
+      <p className="imp-line">{line}</p>
       {relay ? (
-      <form
-        className="imp-linkform"
-        onSubmit={(e) => {
-          e.preventDefault()
-          if (url.trim() && !loading) void getLink()
-        }}
-      >
-        <TextInput label={linkLabel} hint={linkHint} type="url" value={url} onChange={setUrl} placeholder="https://" autoComplete="off" spellCheck={false} />
-        <Button type="submit" disabled={!url.trim() || loading}>
-          {loading ? 'Loading...' : fetchLabel}
-        </Button>
-      </form>
+        <form
+          className="imp-linkform"
+          onSubmit={(e) => {
+            e.preventDefault()
+            if (url.trim() && !loading) void getLink()
+          }}
+        >
+          <TextInput label={linkLabel} hideLabel type="url" value={url} onChange={setUrl} placeholder={`${linkLabel}: https://`} autoComplete="off" spellCheck={false} />
+          <Button type="submit" disabled={!url.trim() || loading}>
+            {loading ? 'Loading...' : fetchLabel}
+          </Button>
+        </form>
       ) : null}
+      <div className="imp-actions">
+        <FileButton
+          label="Upload .ics file"
+          accept=".ics,text/calendar,text/plain"
+          icon={<Upload aria-hidden="true" />}
+          onText={(t) => {
+            setError('')
+            onLoaded(t)
+          }}
+          onError={setError}
+        />
+      </div>
       {error ? (
         <p className="imp-error" role="alert">
           {error}
         </p>
       ) : null}
-      <div className="imp-or">
-        <span>{relay ? 'Or use the file instead. No link and no server involved.' : 'Nothing leaves your device.'}</span>
-        <FileButton label="Upload .ics file" accept=".ics,text/calendar,text/plain" icon={<Upload aria-hidden="true" />} onText={(t) => { setError(''); onLoaded(t) }} onError={setError} />
-      </div>
-      <details className="imp-details">
-        <summary>Paste the file's text instead</summary>
+      <Disclosure quiet summary={relay ? 'How do I get this link or file?' : 'How do I get this file?'}>
+        {steps}
+      </Disclosure>
+      <Disclosure quiet summary="Paste the text instead">
         <Stack gap={3}>
           <TextArea label="Text from the .ics file" value={pasted} onChange={setPasted} rows={5} spellCheck={false} placeholder="BEGIN:VCALENDAR" />
           <div>
@@ -90,7 +99,7 @@ export function FeedSource({ linkLabel, linkHint, fetchLabel, help, fileSteps, o
             </Button>
           </div>
         </Stack>
-      </details>
+      </Disclosure>
     </Stack>
   )
 }

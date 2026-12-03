@@ -114,22 +114,41 @@ describe('pieces', () => {
   })
 })
 
-import { pieceMetaLine } from './pieces'
+import { fmtShortDate, pieceMeta, pieceRowTitle } from './pieces'
 import type { Piece } from './pieces'
 
-describe('pieceMetaLine', () => {
+describe('pieceMeta', () => {
   const base: Piece = {
     key: 'k', date: '2026-12-02', kind: 'chunk', title: 'Essay', minutes: 30, partial: false,
     start: '19:00', end: '19:30', due: '2026-12-08T10:00', late: false, chunkRemainingMin: 30, taskLeftMin: 0,
   }
-  it('joins clock range, minutes and due on one line', () => {
-    expect(pieceMetaLine(base)).toBe('7:00pm to 7:30pm, 30m. Finish by Tue 10:00am')
+  it('gives clock range, length and finish-by date', () => {
+    expect(pieceMeta(base)).toEqual({ range: '7:00pm-7:30pm', length: '30m', finishBy: 'finish by Dec 8', wasDue: undefined, left: undefined })
   })
-  it('leaves due out when compact or late', () => {
-    expect(pieceMetaLine(base, true)).toBe('7:00pm to 7:30pm, 30m')
-    expect(pieceMetaLine({ ...base, late: true })).toBe('7:00pm to 7:30pm, 30m')
+  it('says was due instead of finish by when late', () => {
+    const m = pieceMeta({ ...base, late: true })
+    expect(m.finishBy).toBeUndefined()
+    expect(m.wasDue).toBe('was due Dec 8')
   })
-  it('works without a clock range', () => {
-    expect(pieceMetaLine({ ...base, start: undefined, end: undefined, due: undefined })).toBe('30m')
+  it('shows what is left in the task only for partial pieces', () => {
+    expect(pieceMeta({ ...base, partial: true, taskLeftMin: 170 }).left).toBe('2h 50m left in task')
+    expect(pieceMeta({ ...base, partial: false, taskLeftMin: 170 }).left).toBeUndefined()
+  })
+  it('works without a clock range or due date', () => {
+    expect(pieceMeta({ ...base, start: undefined, end: undefined, due: undefined })).toMatchObject({ range: undefined, length: '30m', finishBy: undefined })
+  })
+  it('formats a short date', () => {
+    expect(fmtShortDate('2026-12-08')).toBe('Dec 8')
+  })
+})
+
+describe('pieceRowTitle', () => {
+  const base = { key: 'k', date: '2026-12-02', kind: 'chunk', title: 'Biology unit test', minutes: 30, partial: false, late: false, chunkRemainingMin: 30, taskLeftMin: 0 } as Piece
+  it('joins task and chunk title with a colon, skipping a repeat', () => {
+    expect(pieceRowTitle({ ...base, chunkTitle: 'Chapter 1 review' })).toBe('Biology unit test: Chapter 1 review')
+    expect(pieceRowTitle({ ...base, chunkTitle: 'Biology unit test' })).toBe('Biology unit test')
+  })
+  it('says Homework for homework', () => {
+    expect(pieceRowTitle({ ...base, kind: 'homework', title: 'Homework' })).toBe('Homework')
   })
 })

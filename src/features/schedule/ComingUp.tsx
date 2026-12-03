@@ -1,0 +1,155 @@
+// "Coming up": a responsive grid of the planner's day cards. Under 600px tomorrow is open and every
+// later day is one tappable summary line that expands in place (kept while this view is mounted).
+import { useMemo, useState } from 'react'
+import { CalendarDays } from 'lucide-react'
+import { fmtDate, fmtDue, fmtMin, fmtRelDay, weekdayOf } from '../../engine/time'
+import { navigate } from '../../lib/router'
+import { useNow, useStore } from '../../store'
+import { Button, Disclosure, EmptyState, ProgressBar, Text, useIsNarrow, useToast } from '../../ui'
+import type { DayPlan, Task } from '../../types'
+import type { Piece } from '../items/pieces'
+import { useSharedSchedule } from '../blocks/useDayPlan'
+import { DayBlocks } from '../blocks/DayBlocks'
+import { AllocationList } from '../items/AllocationList'
+import { capacityOf, deadlinesOn, isWeekend, openTasks } from '../plan/planLogic'
+
+const PAGE = 14
+
+export function ComingUp({ onStart }: { onStart?: (p: Piece) => void }) {
+  const state = useStore((s) => s.state)
+  const act = useStore((s) => s.act)
+  const schedule = useSharedSchedule()
+  const now = useNow()
+  const toast = useToast()
+  const narrow = useIsNarrow()
+  const [shown, setShown] = useState(PAGE)
+  const [openDays, setOpenDays] = useState<Record<string, boolean>>({})
+  const open = useMemo(() => openTasks(state, schedule), [state, schedule])
+  const days = schedule.days.filter((d) => d.date > schedule.today)
+
+  const addHomeworkTime = (d: DayPlan) => {
+    const prev = state.dayBlocks[d.date]
+    const before = useStore.getState().state
+    act.quickAddTime({ date: d.date, minutes: 30, now })
+    if (useStore.getState().state === before) {
+      toast.show(`${fmtDate(d.date)} already runs to 11:59pm. Add a block earlier in the day instead.`)
+      return
+    }
+    toast.show(`Added 30m to ${fmtDate(d.date)}.`, {
+      action: {
+        label: 'Undo',
+        onClick: () =>
+          useStore.setState((s) => {
+            const rest = { ...s.state.dayBlocks }
+            if (prev === undefined) delete rest[d.date]
+            else rest[d.date] = prev
+            return { state: { ...s.state, dayBlocks: rest } }
+          }),
+      },
+    })
+  }
+
+  return (
+    <section className="sc-sched-coming" aria-labelledby="coming-up-h">
+      <h2 id="coming-up-h" className="sc-sched-h2">Coming up</h2>
+      {days.length === 0 ? (
+        <EmptyState icon={<CalendarDays width="100%" height="100%" />} title="Nothing coming up" action={<Button onClick={() => navigate('/tasks')}>Add a task</Button>}>
+          Add something with a deadline and the days before it fill in here.
+        </EmptyState>
+      ) : (
+        <>
+          <ul className="sc-grid">
+            {days.slice(0, shown).map((d) => (
+              <li key={d.date}>
+                <DayCard
+                  day={d}
+                  today={schedule.today}
+                  due={deadlinesOn(open, d.date)}
+                  narrow={narrow}
+                  expanded={openDays[d.date] ?? fmtRelDay(d.date, schedule.today) === 'tomorrow'}
+                  onToggle={(v) => setOpenDays((m) => ({ ...m, [d.date]: v }))}
+                  onAddHomework={() => addHomeworkTime(d)}
+                  onStart={onStart}
+                />
+              </li>
+            ))}
+          </ul>
+          {days.length > shown ? (
+            <div className="sc-sched-more">
+              <Button variant="secondary" onClick={() => setShown(shown + PAGE)}>Show more days</Button>
+            </div>
+          ) : null}
+        </>
+      )}
+    </section>
+  )
+}
+
+interface DayCardProps {
+  day: DayPlan
+  today: string
+  due: Task[]
+  narrow: boolean
+  expanded: boolean
+  onToggle: (open: boolean) => void
+  onAddHomework: () => void
+  onStart?: (p: Piece) => void
+}
+
+function DayCard({ day: d, today, due, narrow, expanded, onToggle, onAddHomework, onStart }: DayCardProps) {
+  const cap = capacityOf(d)
+  const full = cap > 0 && d.plannedMin >= cap
+  const weekend = isWeekend(weekdayOf(d.date))
+  const tomorrow = fmtRelDay(d.date, today) === 'tomorrow'
+  const hasAlloc = d.blocks.some((b) => b.allocations.length > 0)
+  const planned = `${fmtMin(d.plannedMin)} / ${fmtMin(cap)}`
+
+  const head = (
+    <span className="sc-day-head">
+      <span className="sc-day-name">
+        {fmtDate(d.date)}
+        {tomorrow || weekend ? <span className="sc-muted sc-day-sub"> {[tomorrow ? 'Tomorrow' : '', weekend ? 'Weekend' : ''].filter(Boolean).join(' · ')}</span> : null}
+      </span>
+      <span className="sc-muted sc-day-planned">
+        {planned}
+        {full ? ', full' : ''}
+      </span>
+      {due.length > 0 ? (
+        <span className="sc-day-badges">
+          {due.map((t) => (
+            <span key={t.id} className="sc-exb">Due: {t.title}, {fmtDue(t.due).split(' ').slice(1).join(' ')}</span>
+          ))}
+        </span>
+      ) : null}
+    </span>
+  )
+
+  const body = (
+    <div className="sc-day-body">
+      <DayBlocks date={d.date} compact />
+      <ProgressBar hideLabel label={`Planned on ${fmtDate(d.date)}`} value={d.plannedMin} max={cap} valueText={`${planned}${full ? ', Full' : ''}`} tone={full ? 'full' : 'accent'} />
+      {hasAlloc ? <AllocationList date={d.date} blocks={d.blocks} compact onStart={onStart} /> : <Text variant="small" muted>Nothing planned</Text>}
+      {d.homeworkOverflowMin > 0 ? (
+        <div className="sc-sched-addtime">
+          <Text variant="small">{fmtMin(d.homeworkOverflowMin)} of homework doesn't fit</Text>
+          <Button size="tiny" variant="secondary" onClick={onAddHomework}>Add 30m</Button>
+        </div>
+      ) : null}
+    </div>
+  )
+
+  return (
+    <section className={weekend ? 'sc-card sc-day sc-day--weekend' : 'sc-card sc-day'} aria-label={fmtDate(d.date)}>
+      {narrow ? (
+        <Disclosure open={expanded} onToggle={onToggle} summary={head}>
+          {body}
+        </Disclosure>
+      ) : (
+        <>
+          <div className="sc-day-top">{head}</div>
+          {body}
+        </>
+      )}
+    </section>
+  )
+}

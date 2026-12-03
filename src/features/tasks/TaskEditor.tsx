@@ -238,7 +238,7 @@ function Editor({ task, onClose }: { task: Task; onClose: () => void }) {
               </div>
             ))}
             <div>
-              <Button variant="secondary" icon={<Plus aria-hidden="true" />} onClick={addChunk}>
+              <Button variant="secondary" size="tiny" icon={<Plus aria-hidden="true" />} onClick={addChunk}>
                 Add a piece
               </Button>
             </div>

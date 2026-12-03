@@ -108,7 +108,7 @@ export function ManualAdd({ onSaved }: { onSaved: () => void }) {
           </div>
         ))}
         <div className="tk-tools">
-          <Button variant="secondary" icon={<Plus aria-hidden="true" />} onClick={() => edit((l) => [...l, { id: newId(), title: `Piece ${l.length + 1}`, estMin: 30, loggedMin: 0, done: false }])}>
+          <Button variant="secondary" size="tiny" icon={<Plus aria-hidden="true" />} onClick={() => edit((l) => [...l, { id: newId(), title: `Piece ${l.length + 1}`, estMin: 30, loggedMin: 0, done: false }])}>
             Add a piece
           </Button>
           {edited ? (

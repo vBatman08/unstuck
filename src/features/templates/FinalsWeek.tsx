@@ -6,7 +6,7 @@ import { buildFinalsWeek } from '../../engine/templates'
 import type { FinalsExam } from '../../engine/templates'
 import { at, addDays, dateOf, fmtDue, fmtMin } from '../../engine/time'
 import { useNow, useStore } from '../../store'
-import { Badge, Button, Card, DateTimeInput, IconButton, Select, Stack, Text, TextInput, useToast } from '../../ui'
+import { Tag, Button, Card, DateTimeInput, IconButton, Select, Stack, Text, TextInput, useToast } from '../../ui'
 import { classOptions } from '../courses/courseOptions'
 import { ParamFields } from './ParamFields'
 import { defaultParams, FINALS_TEMPLATE_IDS, previewTemplate, resolveDraft, templateById } from './templateLogic'
@@ -90,7 +90,7 @@ export function FinalsWeek({ onSaved }: { onSaved: () => void }) {
                       {fmtDue(e.due)} · {templateById(e.templateId)?.name} · {fmtMin(e.totalMin)}
                     </span>
                   </span>
-                  {c ? <Badge course={c.color}>{c.name}</Badge> : null}
+                  {c ? <Tag color={c.color}>{c.name}</Tag> : null}
                   <IconButton aria-label={`Remove ${e.title}`} icon={<Trash2 aria-hidden="true" />} onClick={() => setExams((l) => l.filter((x) => x.key !== e.key))} />
                 </li>
               )

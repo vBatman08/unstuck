@@ -1,3 +1,4 @@
+/* Day blocks: the planner's chips and tiny controls. */
 .blk { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
 .blk-chips { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .blk-chip {
@@ -5,24 +6,57 @@
   align-items: center;
   gap: var(--space-1);
   padding: 0 var(--space-1) 0 var(--space-3);
-  min-height: var(--tap);
   background: var(--surface-2);
-  border: var(--border-w) solid var(--border);
   border-radius: var(--radius-pill);
+  font-size: var(--fs-sm);
 }
-.blk-chip-text { display: inline-flex; flex-direction: column; font-size: var(--fs-base); line-height: var(--lh-tight); }
-.blk-busy { font-size: var(--fs-sm); color: var(--warn); font-weight: 650; }
-.wk-rows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-4); }
-/* Narrow: day name on its own line, then its blocks, then Add. Nothing breaks mid-word. */
-.wk-row { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-1); min-width: 0; }
+.blk-chip .u-iconbtn { width: 24px; height: 24px; }
+.blk-chip .u-iconbtn svg { width: 14px; height: 14px; }
+.blk-chip-text { display: inline-flex; flex-direction: column; line-height: var(--lh-tight); padding: var(--space-1) 0; }
+.blk-busy { font-size: var(--fs-xs); color: var(--warn); font-weight: 650; }
+.blk-tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.blk-usual { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); margin-left: var(--space-1); }
+.blk-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-3);
+  background: var(--surface-2);
+  border-radius: var(--radius-sm);
+  padding: var(--space-3);
+}
+.blk-form .u-field { flex: 0 0 auto; width: 9rem; }
+.blk-form .u-input { min-height: 26px; font-size: var(--fs-sm); }
+@media (max-width: 599px), (pointer: coarse) {
+  .blk-chip .u-iconbtn { width: 44px; height: 44px; margin-block: -8px; }
+  .blk-chip { padding-left: var(--space-3); }
+  .blk-chips { row-gap: 16px; }
+  .blk-form .u-input { font-size: 16px; min-height: 44px; }
+}
+
+/* The usual week (Setup and first run). */
+.wk { display: flex; flex-direction: column; gap: var(--space-4); }
+.wk-fill { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.wk-rows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.wk-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  padding: var(--row-pad) 0;
+  border-top: var(--border-w) solid var(--border);
+  min-width: 0;
+}
+.wk-row:first-child { border-top: 0; }
 .wk-row, .wk-row * { overflow-wrap: normal; word-break: keep-all; hyphens: none; }
-.wk-day { font-weight: 650; white-space: nowrap; }
-.wk-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-1); min-width: 0; }
-.wk-item { display: flex; flex-wrap: nowrap; align-items: center; gap: var(--space-1); }
-.wk-time, .wk-add { white-space: nowrap; flex: 0 0 auto; }
-.wk-time .u-text--numeric { white-space: nowrap; }
-@media (min-width: 600px) {
-  .wk-row { flex-direction: row; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); }
-  .wk-day { flex: 0 0 6.5rem; }
-  .wk-list { flex: 1 1 12rem; flex-direction: row; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.wk-day { flex: 0 0 4.5rem; font-weight: 600; white-space: nowrap; }
+.wk-list { flex: 1 1 10rem; list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); min-width: 0; }
+.wk-item { display: inline-flex; align-items: center; gap: 0; background: var(--surface-2); border-radius: var(--radius-pill); padding-left: var(--space-1); font-size: var(--fs-sm); }
+.wk-time { white-space: nowrap; }
+.wk-item .u-iconbtn { width: 24px; height: 24px; }
+.wk-item .u-iconbtn svg { width: 14px; height: 14px; }
+.wk-add { white-space: nowrap; flex: 0 0 auto; }
+@media (max-width: 599px), (pointer: coarse) {
+  .wk-item .u-iconbtn { width: 36px; height: 36px; }
+  .wk-day { flex-basis: 100%; }
 }

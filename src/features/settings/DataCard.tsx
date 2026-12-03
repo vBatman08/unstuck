@@ -3,7 +3,7 @@ import { Download, Trash2, Upload } from 'lucide-react'
 import { downloadBackup, parseBackup } from '../../lib/backup'
 import { useNow, useStore } from '../../store'
 import type { AppState } from '../../types'
-import { Button, Card, ConfirmDialog, SectionHeader, Stack, Text, useToast } from '../../ui'
+import { Button, Card, ConfirmDialog, Stack, Text, useToast } from '../../ui'
 import { FileButton } from '../import/FileButton'
 
 export function DataCard() {
@@ -23,9 +23,9 @@ export function DataCard() {
 
   return (
     <Card>
-      <Stack gap={4}>
-        <SectionHeader title="Your data" />
-        <Text variant="small">
+      <Stack gap={3}>
+        <h2 className="set-h2">Your data</h2>
+        <Text variant="small" muted>
           Only in this browser. Clearing site data or not opening the app for a few weeks on iPhone can remove it, so keep a backup or install the app.
         </Text>
         <div className="set-actions">

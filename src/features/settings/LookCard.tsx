@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useStore } from '../../store'
-import { Badge, Card, Chip, SectionHeader, Stack, Text, Toggle, THEMES } from '../../ui'
+import { Badge, Chip, Stack, Text, Toggle, THEMES } from '../../ui'
 
 export function LookCard() {
   const settings = useStore((s) => s.state.settings)
@@ -8,9 +8,7 @@ export function LookCard() {
   const [explain, setExplain] = useState(false)
   const locked = !settings.supporter
   return (
-    <Card>
-      <Stack gap={4}>
-        <SectionHeader title="Look" />
+    <Stack gap={3}>
         <fieldset className="set-fieldset">
           <legend>Theme</legend>
           <div className="set-chips">
@@ -52,7 +50,6 @@ export function LookCard() {
             else act.updateSettings({ sounds })
           }}
         />
-      </Stack>
-    </Card>
+    </Stack>
   )
 }

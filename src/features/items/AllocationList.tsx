@@ -1,14 +1,17 @@
-// To-do rows for one day's planned allocations, in clock order.
+// Compact rows for one day's planned allocations, in clock order (the planner's .item rows).
 //   <AllocationList date={date} blocks={dayPlan.blocks} compact? />
 // Ticking a row logs the work with today's date, even for a future day (working ahead).
-import { useMemo, useState } from 'react'
-import { AlarmClock, Clock, MoreHorizontal, TriangleAlert } from 'lucide-react'
+// The ⋯ menu opens inline under the row on laptop and as a bottom sheet under 600px.
+import { useMemo, useRef, useState } from 'react'
+import { AlarmClock, MoreHorizontal, TriangleAlert } from 'lucide-react'
 import type { ISODate, PlannedBlock } from '../../types'
-import { dateOf, fmtDate, fmtDue, fmtMin } from '../../engine/time'
+import { dateOf, fmtDate } from '../../engine/time'
 import { useNow, useSchedule, useStore } from '../../store'
-import { Badge, Card, CheckCircle, IconButton, List, ListRow, Text } from '../../ui'
+import { CheckCircle, IconButton, Text, useIsNarrow } from '../../ui'
+import { FocusView } from '../today/FocusView'
+import { ItemRow } from './ItemRow'
 import { PieceMenu } from './PieceMenu'
-import { buildPiece, flattenAllocations, isBehindClock, pieceMetaLine, pieceName, plannedMinForTask } from './pieces'
+import { buildPiece, flattenAllocations, isBehindClock, pieceMeta, pieceName, pieceRowTitle, plannedMinForTask } from './pieces'
 import type { Piece } from './pieces'
 import { usePieceActions } from './usePieceActions'
 import './items.css'
@@ -17,90 +20,102 @@ export interface AllocationListProps {
   date: ISODate
   blocks: PlannedBlock[]
   compact?: boolean
+  /** Opens the focus timer from a parent that stays mounted; without it the list hosts its own. */
+  onStart?: (p: Piece) => void
 }
 
-export function AllocationList({ date, blocks, compact }: AllocationListProps) {
+export function AllocationList({ date, blocks, compact, onStart }: AllocationListProps) {
   const state = useStore((s) => s.state)
   const schedule = useSchedule()
   const now = useNow()
   const today = dateOf(now)
   const actions = usePieceActions()
-  const [menu, setMenu] = useState<Piece | undefined>()
+  const narrow = useIsNarrow()
+  const [menuKey, setMenuKey] = useState<string | undefined>()
+  const [focus, setFocus] = useState<Piece | undefined>()
+  const opener = useRef<HTMLElement | null>(null)
 
   const pieces = useMemo(
     () => flattenAllocations(blocks).flatMap((a, i) => buildPiece(state, a, date, i) ?? []),
     [blocks, state, date],
   )
   const todayBlocks = schedule.days.find((d) => d.date === today)?.blocks ?? []
+  const menuPiece = pieces.find((p) => p.key === menuKey)
 
-  if (pieces.length === 0) {
-    return (
-      <Text muted>
-        Nothing planned for this day.
-      </Text>
-    )
+  const closeMenu = () => {
+    setMenuKey(undefined)
+    const el = opener.current
+    if (el && el.isConnected) el.focus()
   }
+
+  const menuFor = (p: Piece) => (
+    <PieceMenu
+      key={p.key}
+      piece={p}
+      canPush={p.date === today && p.kind === 'chunk'}
+      plannedTodayMin={p.taskId ? plannedMinForTask(todayBlocks, p.taskId) || p.minutes : p.minutes}
+      onStart={onStart ?? setFocus}
+      onClose={closeMenu}
+    />
+  )
 
   return (
     <>
-      <div className={compact ? 'alloc-list alloc-list--compact' : 'alloc-list'}>
-      <Card padding="flush">
-        <List label={`Planned for ${date === today ? 'today' : fmtDate(date)}`}>
+      {pieces.length === 0 ? (
+        <Text muted>Nothing planned for this day.</Text>
+      ) : (
+        <ul className={compact ? 'it-rows it-rows--compact' : 'it-rows'} aria-label={`Planned for ${date === today ? 'today' : fmtDate(date)}`}>
           {pieces.map((p) => {
             const behind = isBehindClock(p, today, now)
             const name = pieceName(p)
+            const m = pieceMeta(p)
+            const open = menuKey === p.key
             return (
-              <ListRow
+              <ItemRow
                 key={p.key}
-                accent={p.courseColor}
-                leading={<CheckCircle checked={false} onChange={() => actions.checkOff(p)} label={`Mark ${name} done`} />}
-                title={
-                  <span className="alloc-title">
-                    {p.courseName ? <Badge course={p.courseColor}>{p.courseName}</Badge> : null}
-                    <span>{p.title}</span>
-                  </span>
-                }
-                subtitle={
-                  <span className="alloc-meta">
-                    {p.kind === 'chunk' && p.chunkTitle && p.chunkTitle !== p.title ? <span>{p.chunkTitle}</span> : null}
-                    <span className="alloc-line">
-                      {pieceMetaLine(p, compact)}
-                      {!compact && p.partial && p.taskLeftMin > 0 ? `. ${fmtMin(p.taskLeftMin)} left in task` : ''}
+                late={p.late}
+                behind={behind}
+                lead={<CheckCircle checked={false} onChange={() => actions.checkOff(p)} label={`Mark ${name} done`} />}
+                tag={p.courseName ? { name: p.courseName, color: p.courseColor ?? 0 } : undefined}
+                title={pieceRowTitle(p)}
+                meta={[
+                  m.range ? <span className={behind ? 'it-row-time it-row-time--behind' : 'it-row-time'}>{m.range}</span> : null,
+                  m.length,
+                  m.finishBy,
+                  p.late ? (
+                    <span className="it-row-flag it-row-flag--late">
+                      <TriangleAlert aria-hidden="true" />
+                      LATE{m.wasDue ? ` · ${m.wasDue}` : ''}
                     </span>
-                    {p.late || behind ? (
-                      <span className="alloc-flags">
-                        {p.late ? (
-                          <span className="alloc-flag alloc-flag--late">
-                            <TriangleAlert aria-hidden="true" />
-                            {compact || !p.due ? 'LATE' : `LATE, was due ${fmtDue(p.due)}`}
-                          </span>
-                        ) : null}
-                        {behind ? (
-                          <span className="alloc-flag alloc-flag--behind">
-                            {compact ? <AlarmClock aria-hidden="true" /> : <Clock aria-hidden="true" />}
-                            Behind the clock
-                          </span>
-                        ) : null}
-                      </span>
-                    ) : null}
-                  </span>
+                  ) : null,
+                  m.left,
+                  behind ? (
+                    <span className="it-row-flag it-row-flag--behind">
+                      <AlarmClock aria-hidden="true" />
+                      Behind the clock
+                    </span>
+                  ) : null,
+                ]}
+                trailing={
+                  <IconButton
+                    aria-label={`More options for ${name}`}
+                    aria-expanded={narrow ? undefined : open}
+                    aria-haspopup={narrow ? 'dialog' : undefined}
+                    icon={<MoreHorizontal aria-hidden="true" />}
+                    onClick={(e) => {
+                      opener.current = e.currentTarget
+                      setMenuKey(open ? undefined : p.key)
+                    }}
+                  />
                 }
-                trailing={<IconButton aria-label={`More options for ${name}`} icon={<MoreHorizontal aria-hidden="true" />} onClick={() => setMenu(p)} />}
+                below={open && !narrow ? menuFor(p) : undefined}
               />
             )
           })}
-        </List>
-      </Card>
-      </div>
-      {menu ? (
-        <PieceMenu
-          key={menu.key}
-          piece={menu}
-          canPush={menu.date === today && menu.kind === 'chunk'}
-          plannedTodayMin={menu.taskId ? plannedMinForTask(todayBlocks, menu.taskId) || menu.minutes : menu.minutes}
-          onClose={() => setMenu(undefined)}
-        />
-      ) : null}
+        </ul>
+      )}
+      {menuPiece && narrow ? menuFor(menuPiece) : null}
+      {!onStart && focus ? <FocusView key={focus.key} piece={focus} onClose={() => setFocus(undefined)} /> : null}
     </>
   )
 }

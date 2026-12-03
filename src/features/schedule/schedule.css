@@ -1,0 +1,82 @@
+/* Schedule view: the planner's Today card and day cards. */
+.sc-sched { display: flex; flex-direction: column; gap: var(--space-5); min-width: 0; }
+.sc-muted { color: var(--text-muted); }
+.sc-card { background: var(--surface); border: var(--border-w) solid var(--border); border-radius: var(--radius-md); padding: var(--space-4) var(--space-5); min-width: 0; }
+.sc-card.sc-today { display: flex; flex-direction: column; gap: var(--space-3); }
+.sc-card h2, .sc-card h3 { margin: 0; }
+.sc-todayhead { display: flex; justify-content: space-between; align-items: center; gap: var(--space-4); flex-wrap: wrap; }
+.sc-todayhead h2 { font-size: var(--fs-lg); }
+.sc-todayhead p { margin: 0; font-size: var(--fs-sm); }
+.sc-sched-closed { margin: 0; font-size: var(--fs-sm); }
+.sc-sched-addtime { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.sc-sched-note {
+  display: flex;
+  gap: var(--space-3);
+  align-items: flex-start;
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  background: var(--warn-bg);
+  color: var(--warn);
+  border-radius: var(--radius-sm);
+  font-size: var(--fs-sm);
+}
+.sc-sched-note svg { width: 1.2em; height: 1.2em; flex: none; margin-top: 0.1em; }
+
+/* The slim next-up line: one row, never a card. */
+.sc-nextline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  background: var(--accent-soft);
+  border-radius: var(--radius-sm);
+  font-size: var(--fs-base);
+}
+.sc-nextline-lbl { font-size: var(--fs-xs); font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--accent); }
+.sc-nextline-t { flex: 1 1 4rem; min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
+.sc-nextline-min { font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
+
+.sc-sched-sec { display: flex; flex-direction: column; gap: var(--space-1); }
+.sc-sec-label {
+  margin: var(--space-3) 0 var(--space-1);
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-muted);
+}
+.sc-sec-sub { font-weight: 500; text-transform: none; letter-spacing: 0; font-size: var(--fs-sm); }
+.sc-sched-sec .sc-sec-label { margin-top: var(--space-2); }
+
+.sc-sched-h2 { margin: 0 0 var(--space-3); font-size: var(--fs-lg); }
+.sc-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: var(--space-4); align-items: start; }
+.sc-grid > li { min-width: 0; }
+.sc-card.sc-day { display: flex; flex-direction: column; gap: var(--space-2); }
+.sc-day--weekend { border-style: dashed; }
+.sc-day-top { display: block; }
+.sc-day-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--space-1) var(--space-3); width: 100%; }
+.sc-day-name { font-size: var(--fs-lg); font-weight: 700; }
+.sc-day-sub { font-size: var(--fs-sm); font-weight: 500; }
+.sc-day-planned { font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
+.sc-day-badges { flex: 1 1 100%; display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-2); }
+.sc-exb {
+  display: inline-block;
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  color: var(--critical);
+  background: var(--critical-bg);
+  border-radius: var(--radius-xs);
+  padding: 1px 6px;
+}
+.sc-day-body { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
+.sc-card.sc-day .u-disc-btn { padding-left: 0; padding-right: 0; }
+.sc-sched-more { margin-top: var(--space-4); display: flex; justify-content: center; }
+.sc-sched-how { margin: 0; font-size: var(--fs-sm); line-height: 1.6; max-width: 70ch; }
+
+@media (max-width: 599px) {
+  .sc-card { padding: var(--space-4); }
+  .sc-grid { grid-template-columns: minmax(0, 1fr); gap: var(--space-3); }
+  .sc-card.sc-day { padding-top: var(--space-2); padding-bottom: var(--space-2); }
+}
+.sc-today .u-progress { margin: var(--space-1) 0; }

@@ -1,4 +1,4 @@
-// Card: soft surface for grouping. Not clickable itself; put a ListRow or Button inside.
+// Card: the planner's card (white, 1px line, 14px radius, 14px padding). Not clickable itself; put a ListRow or Button inside.
 //   <Card>...</Card>   <Card tone="accent" padding="roomy">   <Card padding="flush"> + ListRow list
 // tone: 'plain' | 'sunken' | 'accent'. padding: 'normal' | 'roomy' | 'flush'. as="section" etc.
 import type { ElementType, HTMLAttributes } from 'react'

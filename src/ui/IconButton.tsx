@@ -1,4 +1,4 @@
-// IconButton: round 44px icon-only button. aria-label is required (TypeScript enforces it).
+// IconButton: compact round icon-only button (44px hit area on touch). aria-label is required (TypeScript enforces it).
 //   <IconButton aria-label="Close" icon={<X />} onClick={...} />
 import type { ButtonHTMLAttributes, ReactNode } from 'react'
 import { cx } from './cx'

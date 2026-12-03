@@ -1,9 +1,10 @@
 // First run: three short steps, each skippable. No account.
 import { useEffect, useRef, useState } from 'react'
+import { APP_NAME } from '../../config'
 import { dateOf, newId } from '../../engine/time'
 import { navigate } from '../../lib/router'
 import { useNow, useStore } from '../../store'
-import { Button, Card, Chip, Row, Stack, Text, useToast } from '../../ui'
+import { Button, Chip, Row, Stack, Text, useToast } from '../../ui'
 import { PRESETS, presetAdditions } from '../blocks/blockMath'
 import { WeeklyBlocksEditor } from '../blocks/WeeklyBlocksEditor'
 import { CourseManager } from '../courses/CourseManager'
@@ -49,13 +50,14 @@ export function Onboarding() {
   return (
     <main className="onb" aria-labelledby="onb-title">
       <div className="onb-inner">
+        <div className="onb-brand">{APP_NAME}</div>
         <header className="onb-head">
           <Text variant="small" muted numeric>{step} of 3</Text>
           <Button variant="ghost" onClick={() => finish('/today')}>Skip setup</Button>
         </header>
 
         {step === 1 && (
-          <Stack gap={5}>
+          <Stack gap={4}>
             <Stack gap={2}>
               <h1 id="onb-title" className="onb-title" ref={titleRef} tabIndex={-1}>When can you work?</h1>
               <Text muted>Pick the hours you can usually study. You can change any day later.</Text>
@@ -77,12 +79,12 @@ export function Onboarding() {
                 </div>
               </Stack>
             )}
-            <Button size="lg" fullWidth onClick={() => setStep(2)}>Next</Button>
+            <div className="onb-nav onb-nav--end"><Button onClick={() => setStep(2)}>Next</Button></div>
           </Stack>
         )}
 
         {step === 2 && (
-          <Stack gap={5}>
+          <Stack gap={4}>
             <Stack gap={2}>
               <h1 id="onb-title" className="onb-title" ref={titleRef} tabIndex={-1}>Your classes</h1>
               <Text muted>Optional. You can add daily homework time for each class, for example 20 minutes on school days.</Text>
@@ -90,30 +92,30 @@ export function Onboarding() {
             <CourseManager />
             <div className="onb-nav">
               <Button variant="ghost" onClick={() => setStep(1)}>Back</Button>
-              <Button size="lg" onClick={() => setStep(3)}>Next</Button>
+              <Button onClick={() => setStep(3)}>Next</Button>
             </div>
           </Stack>
         )}
 
         {step === 3 && (
-          <Stack gap={5}>
+          <Stack gap={4}>
             <Stack gap={2}>
               <h1 id="onb-title" className="onb-title" ref={titleRef} tabIndex={-1}>What's due?</h1>
               <Text muted>Pick one. The plan fills itself in from your deadlines.</Text>
             </Stack>
             <Stack gap={3}>
-              <Button size="lg" fullWidth onClick={() => finish('/tasks?add=1')}>Start from a template</Button>
-              <Button size="lg" variant="secondary" fullWidth onClick={() => finish('/import')}>Import from Canvas</Button>
-              <Button size="lg" variant="secondary" fullWidth onClick={() => finish('/today')}>I'll add it later</Button>
+              <Button fullWidth onClick={() => finish('/tasks?add=1')}>Start from a template</Button>
+              <Button variant="secondary" fullWidth onClick={() => finish('/import')}>Import from Canvas</Button>
+              <Button variant="secondary" fullWidth onClick={() => finish('/today')}>I'll add it later</Button>
             </Stack>
-            <Card tone="sunken">
+            <div className="onb-sample">
               <Stack gap={2}>
                 <Text variant="small" muted>Want to look around first? This replaces what you have set up so far.</Text>
                 <div>
                   <Button variant="ghost" onClick={loadSample}>Show me with sample data</Button>
                 </div>
               </Stack>
-            </Card>
+            </div>
             <div>
               <Button variant="ghost" onClick={() => setStep(2)}>Back</Button>
             </div>

@@ -1,5 +1,11 @@
+/* First-run setup, in the planner's look: a plain page with one compact card. Tokens only. */
 .onb { min-height: 100dvh; background: var(--bg); color: var(--text); padding: var(--safe-top) var(--gutter) var(--safe-bottom); }
-.onb-inner { max-width: var(--content-max); margin: 0 auto; padding: var(--space-4) 0 var(--space-7); }
-.onb-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: var(--space-5); }
+.onb-inner { max-width: 640px; margin: 0 auto; padding: var(--space-5) var(--space-5) var(--space-6); background: var(--surface); border: var(--border-w) solid var(--border); border-radius: var(--radius-md); }
+.onb-brand { font-size: var(--fs-xs); font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); margin-bottom: var(--space-2); }
+.onb-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: var(--space-4); }
 .onb-title { font-size: var(--fs-2xl); line-height: var(--lh-tight); margin: 0; }
 .onb-nav { display: flex; justify-content: space-between; gap: var(--space-3); }
+.onb-nav--end { justify-content: flex-end; }
+.onb-sample { padding: var(--space-3) var(--space-4); background: var(--surface-2); border-radius: var(--radius-sm); }
+@media (min-width: 600px) { .onb { padding-top: calc(var(--safe-top) + var(--space-6)); } }
+@media (max-width: 599px) { .onb-inner { padding: var(--space-4); } }

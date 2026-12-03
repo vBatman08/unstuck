@@ -1,4 +1,4 @@
-// At most one quiet card at the bottom of Today: install, then backup, then the single donation ask.
+// At most one small quiet card at the bottom of the Schedule view: install, then backup, then the single donation ask.
 import { useEffect, useMemo, useState } from 'react'
 import { SUPPORT_URL } from '../../config'
 import { downloadBackup } from '../../lib/backup'
@@ -84,14 +84,14 @@ export function HomeNudges() {
 
   if (kind === 'install') {
     return (
-      <Card tone="sunken" className="nudge" aria-label="Install Unstuck">
+      <Card className="nudge" aria-label="Install Unstuck">
         <Stack gap={3}>
           <Text strong>Add Unstuck to your home screen</Text>
           {canInstall ? (
             <>
               <Text variant="small" muted>It keeps your plan saved and allows reminders.</Text>
               <div className="nudge-actions">
-                <Button onClick={() => void promptInstall().then(() => setTick((t) => t + 1))}>Install</Button>
+                <Button variant="secondary" onClick={() => void promptInstall().then(() => setTick((t) => t + 1))}>Install</Button>
                 <Button variant="ghost" onClick={() => { write(INSTALL_DISMISSED_KEY, '1'); setTick((t) => t + 1) }}>Hide this</Button>
               </div>
             </>
@@ -114,7 +114,7 @@ export function HomeNudges() {
 
   if (kind === 'backup') {
     return (
-      <Card tone="sunken" className="nudge" aria-label="Backup">
+      <Card className="nudge" aria-label="Backup">
         <Stack gap={3}>
           <Text>Your plan lives only on this device. A backup file keeps a copy.</Text>
           <div className="nudge-actions">
@@ -137,13 +137,14 @@ export function HomeNudges() {
   if (kind === 'support' || supportSeen) {
     const done = state.tasks.reduce((s, t) => s + t.chunks.filter((c) => c.done).length, 0)
     return (
-      <Card tone="sunken" className="nudge" aria-label="Support Unstuck">
+      <Card className="nudge" aria-label="Support Unstuck">
         <Stack gap={3}>
           <Text>
             You finished {done} {done === 1 ? 'part' : 'parts'} of your plan. Unstuck is free and funded by donations.
           </Text>
           <div className="nudge-actions">
             <Button
+              variant="secondary"
               onClick={() => {
                 window.open(SUPPORT_URL, '_blank', 'noopener,noreferrer')
                 setSupportSeen(false)

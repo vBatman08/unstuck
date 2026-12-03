@@ -6,14 +6,12 @@ import { addDays, dateOf, fmtDue, newId } from '../../engine/time'
 import { fetchFeed, relayAvailable } from '../../lib/fetchFeed'
 import { useNow, useStore } from '../../store'
 import type { BusyEvent, CalendarFeed } from '../../types'
-import { Button, Card, SectionHeader, Stack, Text, TextInput, useToast } from '../../ui'
+import { Button, Stack, Text, TextInput, useToast } from '../../ui'
 import { FeedSource } from './FeedSource'
 import { FileButton } from './FileButton'
 
 const DAYS = 120
 const RELAY = relayAvailable()
-const PRIVACY_LINE =
-  'The link is kept on this device. Fetching it passes through our relay, which does not store or log it. Uploading the file instead involves no server.'
 const evWord = (n: number) => `${n} ${n === 1 ? 'event' : 'events'}`
 
 export function BusyImport() {
@@ -74,42 +72,53 @@ export function BusyImport() {
   }
 
   return (
-    <Stack gap={4}>
-      <SectionHeader title="Busy times from your calendar" />
-      {RELAY ? (
-        <Text>
-          Paste a calendar's private iCal link (in Google Calendar: Settings, your calendar, "Secret address in iCal format"; Apple and Outlook have the same) or upload an .ics file. Study blocks will shrink around those events.
-        </Text>
-      ) : (
-        <Stack gap={2}>
-          <Text>Open your Google, Apple or Outlook private iCal link in your browser. It downloads a file ending in .ics. If the link starts with webcal://, change that part to https:// first. Upload that file here. Study blocks will shrink around those events.</Text>
-          <Text variant="small" muted>
-            In Google Calendar the link is under Settings, your calendar, "Secret address in iCal format".
-          </Text>
-        </Stack>
-      )}
+    <Stack gap={3}>
       {found ? (
-        <Card>
-          <Stack gap={3}>
-            <Text strong>
-              Found {evWord(found.events.length)} in the next {DAYS} days
+        <div className="imp-saved">
+          <Text strong>
+            Found {evWord(found.events.length)} in the next {DAYS} days
+          </Text>
+          {found.events.length === 0 ? (
+            <Text variant="small" muted>
+              Nothing will change. Check that you copied the right calendar.
             </Text>
-            {found.events.length === 0 ? <Text variant="small" muted>Nothing will change. Check that you copied the right calendar.</Text> : null}
-            <TextInput label="Name for this calendar" value={found.label} onChange={(label) => setFound({ ...found, label })} />
-            <div className="imp-actions">
-              <Button onClick={save}>Save this calendar</Button>
-              <Button variant="ghost" onClick={() => setFound(null)}>
-                Discard
-              </Button>
-            </div>
-          </Stack>
-        </Card>
+          ) : null}
+          <TextInput label="Name for this calendar" value={found.label} onChange={(label) => setFound({ ...found, label })} />
+          <div className="imp-actions">
+            <Button onClick={save}>Save this calendar</Button>
+            <Button variant="ghost" onClick={() => setFound(null)}>
+              Discard
+            </Button>
+          </div>
+        </div>
       ) : (
         <FeedSource
+          line={
+            <>
+              <strong>Busy times</strong>
+              {RELAY ? ': paste a calendar link or upload a calendar file, and study blocks shrink around your events.' : ': upload a calendar file and study blocks shrink around your events.'}
+            </>
+          }
           linkLabel="Calendar link"
-          linkHint={PRIVACY_LINE}
           fetchLabel="Find events"
-          fileSteps={null}
+          steps={
+            RELAY ? (
+              <Stack gap={2}>
+                <Text variant="small">
+                  Paste a calendar's private iCal link (in Google Calendar: Settings, your calendar, "Secret address in iCal format"; Apple and Outlook have the same) or upload an .ics file. Study blocks will shrink around those events.
+                </Text>
+              </Stack>
+            ) : (
+              <Stack gap={2}>
+                <Text variant="small">
+                  Open your Google, Apple or Outlook private iCal link in your browser. It downloads a file ending in .ics. If the link starts with webcal://, change that part to https:// first. Upload that file here. Study blocks will shrink around those events.
+                </Text>
+                <Text variant="small" muted>
+                  In Google Calendar the link is under Settings, your calendar, "Secret address in iCal format".
+                </Text>
+              </Stack>
+            )
+          }
           onLoaded={(text, url) => {
             const events = eventsFrom(text, 'preview')
             setError('')
@@ -123,40 +132,40 @@ export function BusyImport() {
         </p>
       ) : null}
       {feeds.length > 0 ? (
-        <Stack gap={2}>
+        <div>
           <Text strong>Saved calendars</Text>
           <ul className="imp-list" aria-label="Saved busy calendars">
             {feeds.map((f) => (
-              <li key={f.id} className="imp-row">
-                <Stack gap={2}>
+              <li key={f.id} className="imp-feed">
+                <div className="imp-feed-text">
                   <Text strong>{f.label}</Text>
                   <Text variant="small" muted>
                     {`${evWord(state.busy.filter((e) => e.calendarId === f.id).length)}. ${f.lastImported ? `Last refreshed ${fmtDue(f.lastImported)}` : 'Never refreshed'}`}
                   </Text>
-                  <div className="imp-actions">
-                    {f.url && RELAY ? (
-                      <Button variant="secondary" icon={<RefreshCw aria-hidden="true" />} disabled={busyId === f.id} onClick={() => void refreshLink(f)}>
-                        {busyId === f.id ? 'Refreshing...' : 'Refresh'}
-                      </Button>
-                    ) : (
-                      <>
-                        {!RELAY && f.url ? (
-                          <a className="u-btn u-btn--secondary" href={f.url.replace(/^webcal:/i, 'https:')} target="_blank" rel="noopener noreferrer">
-                            Open the saved link
-                          </a>
-                        ) : null}
-                        <FileButton label={RELAY || !f.url ? 'Refresh from file' : 'Upload a fresh .ics file'} accept=".ics,text/calendar,text/plain" onText={(t) => refresh(f, t)} onError={setError} />
-                      </>
-                    )}
-                    <Button variant="ghost" onClick={() => remove(f)}>
-                      Remove
+                </div>
+                <div className="imp-actions">
+                  {f.url && RELAY ? (
+                    <Button variant="secondary" icon={<RefreshCw aria-hidden="true" />} disabled={busyId === f.id} onClick={() => void refreshLink(f)}>
+                      {busyId === f.id ? 'Refreshing...' : 'Refresh'}
                     </Button>
-                  </div>
-                </Stack>
+                  ) : (
+                    <>
+                      {!RELAY && f.url ? (
+                        <a className="u-btn u-btn--secondary" href={f.url.replace(/^webcal:/i, 'https:')} target="_blank" rel="noopener noreferrer">
+                          Open the saved link
+                        </a>
+                      ) : null}
+                      <FileButton label={RELAY || !f.url ? 'Refresh from file' : 'Upload a fresh .ics file'} accept=".ics,text/calendar,text/plain" onText={(t) => refresh(f, t)} onError={setError} />
+                    </>
+                  )}
+                  <Button variant="ghost" onClick={() => remove(f)}>
+                    Remove
+                  </Button>
+                </div>
               </li>
             ))}
           </ul>
-        </Stack>
+        </div>
       ) : null}
     </Stack>
   )

@@ -7,7 +7,7 @@ import { fetchFeed, relayAvailable } from '../../lib/fetchFeed'
 import { navigate } from '../../lib/router'
 import { useNow, useStore } from '../../store'
 import type { EarlyDueRule } from '../../types'
-import { Button, Card, SectionHeader, Stack, Text, useToast } from '../../ui'
+import { Button, Stack, Text, useToast } from '../../ui'
 import { FeedSource } from './FeedSource'
 import { FileButton } from './FileButton'
 import { ImportReview, initialMapping } from './ImportReview'
@@ -15,8 +15,6 @@ import { applyRule, planCourses, toCandidates, toRows } from './reviewState'
 import type { ReviewRow } from './reviewState'
 
 const RELAY = relayAvailable()
-const PRIVACY_LINE =
-  'The link is kept on this device. Fetching it passes through our relay, which does not store or log it. Uploading the file instead involves no server.'
 
 interface Review {
   rows: ReviewRow[]
@@ -79,41 +77,47 @@ export function CanvasImport() {
   }
 
   return (
-    <Stack gap={4}>
-      <SectionHeader title="Assignments from Canvas" subtitle="Pick what to add before anything is saved." />
+    <Stack gap={3}>
       {review ? (
-        <ImportReview
-          rows={review.rows}
-          onRows={(rows) => setReview({ ...review, rows })}
-          courses={state.courses}
-          savedRule={state.settings.earlyDueRule}
-          onRememberRule={(r) => {
-            act.updateSettings({ earlyDueRule: r })
-            toast.show('Saved. New imports will use this rule.')
-          }}
-          mapping={review.mapping}
-          onMapping={(mapping) => setReview({ ...review, mapping })}
-          rule={review.rule}
-          onRule={(rule) => setReview({ ...review, rule })}
-          onConfirm={confirm}
-          onCancel={() => setReview(null)}
-        />
+        <>
+          <div>
+            <h3 className="imp-h">Assignments from Canvas</h3>
+            <Text variant="small" muted>
+              Pick what to add before anything is saved.
+            </Text>
+          </div>
+          <ImportReview
+            rows={review.rows}
+            onRows={(rows) => setReview({ ...review, rows })}
+            courses={state.courses}
+            savedRule={state.settings.earlyDueRule}
+            onRememberRule={(r) => {
+              act.updateSettings({ earlyDueRule: r })
+              toast.show('Saved. New imports will use this rule.')
+            }}
+            mapping={review.mapping}
+            onMapping={(mapping) => setReview({ ...review, mapping })}
+            rule={review.rule}
+            onRule={(rule) => setReview({ ...review, rule })}
+            onConfirm={confirm}
+            onCancel={() => setReview(null)}
+          />
+        </>
       ) : (
         <>
           {feed?.url ? (
-            <Card tone="accent">
-              <Stack gap={3}>
-                <Text strong>Saved Canvas link</Text>
-                <Text variant="small" muted>
-                  {feed.lastImported ? `Last checked ${fmtDue(feed.lastImported)}.` : 'Not checked yet.'} The link stays on this device.
-                </Text>
-                <div className={RELAY ? undefined : 'imp-actions'}>
-                  {RELAY ? (
-                    <Button icon={<RefreshCw aria-hidden="true" />} disabled={checking} onClick={() => void recheck()}>
-                      {checking ? 'Checking...' : 'Check for new assignments'}
-                    </Button>
-                  ) : (
-                    <>
+            <div className="imp-saved">
+              <Text strong>Saved Canvas link</Text>
+              <Text variant="small" muted>
+                {feed.lastImported ? `Last checked ${fmtDue(feed.lastImported)}.` : 'Not checked yet.'} The link stays on this device.
+              </Text>
+              <div className="imp-actions">
+                {RELAY ? (
+                  <Button icon={<RefreshCw aria-hidden="true" />} disabled={checking} onClick={() => void recheck()}>
+                    {checking ? 'Checking...' : 'Check for new assignments'}
+                  </Button>
+                ) : (
+                  <>
                     <a className="u-btn u-btn--secondary" href={feed.url.replace(/^webcal:/i, 'https:')} target="_blank" rel="noopener noreferrer">
                       Open the saved link
                     </a>
@@ -127,28 +131,25 @@ export function CanvasImport() {
                       }}
                       onError={setError}
                     />
-                    </>
-                  )}
-                </div>
-                {RELAY ? null : (
-                  <Text variant="small" muted>
-                    Open the saved link. It downloads a new file ending in .ics. Upload that file here.
-                  </Text>
+                  </>
                 )}
-                <div>
-                  <Button
-                    variant="ghost"
-                    onClick={() => {
-                      const saved = feed
-                      act.removeFeed({ id: saved.id })
-                      toast.show('Saved link removed', { action: { label: 'Undo', onClick: () => act.addFeed(saved) } })
-                    }}
-                  >
-                    Remove saved link
-                  </Button>
-                </div>
-              </Stack>
-            </Card>
+                <Button
+                  variant="ghost"
+                  onClick={() => {
+                    const saved = feed
+                    act.removeFeed({ id: saved.id })
+                    toast.show('Saved link removed', { action: { label: 'Undo', onClick: () => act.addFeed(saved) } })
+                  }}
+                >
+                  Remove saved link
+                </Button>
+              </div>
+              {RELAY ? null : (
+                <Text variant="small" muted>
+                  Open the saved link. It downloads a new file ending in .ics. Upload that file here.
+                </Text>
+              )}
+            </div>
           ) : null}
           {error ? (
             <p className="imp-error" role="alert">
@@ -156,20 +157,20 @@ export function CanvasImport() {
             </p>
           ) : null}
           <FeedSource
-            linkLabel="Canvas calendar feed link"
-            linkHint={PRIVACY_LINE}
-            fetchLabel="Get assignments"
-            fileSteps={
-              <Stack gap={2}>
-                <Text strong>Get your Canvas calendar file</Text>
-                <Text variant="small">In Canvas, open Calendar, choose Calendar Feed, and copy the link. Open that link in your browser. It downloads a file ending in .ics. Upload that file here.</Text>
-              </Stack>
+            line={
+              <>
+                <strong>Assignments from Canvas</strong>
+                {RELAY ? ': paste your calendar feed link or upload the file.' : ': upload your calendar file.'}
+              </>
             }
-            help={
-              <details className="imp-details">
-                <summary>Where do I find this?</summary>
-                <Text variant="small">In Canvas, open Calendar, choose Calendar Feed, and copy the link. Paste it here. If you would rather not use a link, download the .ics file the same way and upload it below.</Text>
-              </details>
+            linkLabel="Canvas calendar feed link"
+            fetchLabel="Get assignments"
+            steps={
+              RELAY ? (
+                <Text variant="small">In Canvas, open Calendar, choose Calendar Feed, and copy the link. Paste it here. If you would rather not use a link, download the .ics file the same way and upload it.</Text>
+              ) : (
+                <Text variant="small">In Canvas, open Calendar, choose Calendar Feed, and copy the link. Open that link in your browser. It downloads a file ending in .ics. Upload that file here.</Text>
+              )
             }
             onLoaded={open}
           />

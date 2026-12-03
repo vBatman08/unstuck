@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { notificationSupport, requestNotificationPermission } from '../../lib/notify'
 import type { NotificationSupport } from '../../lib/notify'
 import { useStore } from '../../store'
-import { Button, Card, SectionHeader, Stack, Text, Toggle } from '../../ui'
+import { Button, Stack, Text, Toggle } from '../../ui'
 
 function permissionNote(s: NotificationSupport): string {
   switch (s) {
@@ -24,9 +24,7 @@ export function RemindersCard() {
   const act = useStore((s) => s.act)
   const [support, setSupport] = useState<NotificationSupport>(() => notificationSupport())
   return (
-    <Card>
-      <Stack gap={4}>
-        <SectionHeader title="Reminders" />
+    <Stack gap={3}>
         <Toggle label="When a study block starts" checked={reminders.blockStart} onChange={(blockStart) => act.updateSettings({ reminders: { blockStart } })} />
         <Toggle label="When I'm falling behind" checked={reminders.fallingBehind} onChange={(fallingBehind) => act.updateSettings({ reminders: { fallingBehind } })} />
         <Text variant="small">{permissionNote(support)}</Text>
@@ -40,7 +38,6 @@ export function RemindersCard() {
         <Text variant="small" muted>
           For now reminders only arrive while the app is open or was open recently.
         </Text>
-      </Stack>
-    </Card>
+    </Stack>
   )
 }

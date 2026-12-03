@@ -1,9 +1,9 @@
 // WeeklyBlocksEditor: the usual week, Monday first, with add / edit / remove and one-tap presets. No props.
 import { useState } from 'react'
-import { Pencil, Plus, X } from 'lucide-react'
+import { X } from 'lucide-react'
 import { clockToMin, minToClock, newId } from '../../engine/time'
 import { useStore } from '../../store'
-import { Button, Card, Chip, IconButton, Row, Sheet, Stack, Text, TimeInput, useToast } from '../../ui'
+import { Button, IconButton, Sheet, Stack, Text, TimeInput, useToast } from '../../ui'
 import type { WeeklyBlock } from '../../types'
 import { PRESETS, WEEKDAY_NAMES, WEEK_ORDER, checkBlock, fmtRange, presetAdditions } from './blockMath'
 import './blocks.css'
@@ -72,50 +72,44 @@ export function WeeklyBlocksEditor() {
   }
 
   return (
-    <Stack gap={5}>
-      <Card>
-        <Stack gap={3}>
-          <Text strong>Quick fill</Text>
-          <Row gap={2} wrap>
-            {PRESETS.map((p) => (
-              <Chip key={p.id} selected={false} icon={<Plus aria-hidden="true" />} onClick={() => applyPreset(p.id)}>
-                {p.label}
-              </Chip>
-            ))}
-          </Row>
-        </Stack>
-      </Card>
-      <Card>
-        <ul className="wk-rows">
-          {WEEK_ORDER.map((wd) => {
-            const list = forDay(wd)
-            const name = WEEKDAY_NAMES[wd]
-            return (
-              <li key={wd} className="wk-row">
-                <span className="wk-day">{name}</span>
-                <ul className="wk-list" aria-label={`${name} blocks`}>
-                  {list.length === 0 ? <li><Text variant="small" muted>No time</Text></li> : null}
-                  {list.map((w) => (
-                    <li key={w.id} className="wk-item">
-                      <Button
-                        variant="secondary"
-                        className="wk-time"
-                        icon={<Pencil aria-hidden="true" />}
-                        aria-label={`Edit ${name} ${fmtRange(w)}`}
-                        onClick={() => open({ weekday: wd, id: w.id })}
-                      >
-                        <span className="u-text--numeric">{fmtRange(w)}</span>
-                      </Button>
-                      <IconButton aria-label={`Remove ${name} ${fmtRange(w)}`} icon={<X aria-hidden="true" />} onClick={() => remove(w)} />
-                    </li>
-                  ))}
-                </ul>
-                <Button variant="ghost" className="wk-add" icon={<Plus aria-hidden="true" />} aria-label={`Add a block on ${name}`} onClick={() => open({ weekday: wd })}>Add</Button>
-              </li>
-            )
-          })}
-        </ul>
-      </Card>
+    <div className="wk">
+      <div className="wk-fill">
+        <Text variant="small" strong as="span">Quick fill</Text>
+        {PRESETS.map((p) => (
+          <Button key={p.id} size="tiny" variant="secondary" onClick={() => applyPreset(p.id)}>
+            + {p.label}
+          </Button>
+        ))}
+      </div>
+      <ul className="wk-rows">
+        {WEEK_ORDER.map((wd) => {
+          const list = forDay(wd)
+          const name = WEEKDAY_NAMES[wd]
+          return (
+            <li key={wd} className="wk-row">
+              <span className="wk-day">{name}</span>
+              <ul className="wk-list" aria-label={`${name} blocks`}>
+                {list.length === 0 ? <li><Text variant="small" muted>No time</Text></li> : null}
+                {list.map((w) => (
+                  <li key={w.id} className="wk-item">
+                    <Button
+                      size="tiny"
+                      variant="ghost"
+                      className="wk-time"
+                      aria-label={`Edit ${name} ${fmtRange(w)}`}
+                      onClick={() => open({ weekday: wd, id: w.id })}
+                    >
+                      <span className="u-text--numeric">{fmtRange(w)}</span>
+                    </Button>
+                    <IconButton aria-label={`Remove ${name} ${fmtRange(w)}`} icon={<X aria-hidden="true" />} onClick={() => remove(w)} />
+                  </li>
+                ))}
+              </ul>
+              <Button size="tiny" variant="secondary" className="wk-add" aria-label={`Add a block on ${name}`} onClick={() => open({ weekday: wd })}>+ Add</Button>
+            </li>
+          )
+        })}
+      </ul>
       <Sheet
         open={editing !== null}
         onClose={() => setEditing(null)}
@@ -127,6 +121,6 @@ export function WeeklyBlocksEditor() {
           <TimeInput label="End" value={end} onChange={(v) => { setEnd(v); setError(undefined) }} error={error} />
         </Stack>
       </Sheet>
-    </Stack>
+    </div>
   )
 }

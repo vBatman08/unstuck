@@ -4,7 +4,7 @@
 import { useState } from 'react'
 import { Pause, Play } from 'lucide-react'
 import { fmtClock, fmtMin } from '../../engine/time'
-import { Badge, Button, MinutesStepper, Sheet, Stack, Text } from '../../ui'
+import { Button, MinutesStepper, Sheet, Stack, Tag, Text } from '../../ui'
 import type { Piece } from '../items/pieces'
 import { usePieceActions } from '../items/usePieceActions'
 import { plannedMinForTask } from '../items/pieces'
@@ -43,7 +43,7 @@ export function FocusView({ piece, miniMin, onClose }: FocusViewProps) {
           <Stack gap={2}>
             {piece.courseName ? (
               <div>
-                <Badge course={piece.courseColor}>{piece.courseName}</Badge>
+                <Tag color={piece.courseColor ?? 0}>{piece.courseName}</Tag>
               </div>
             ) : null}
             <Text variant="title" as="h3">

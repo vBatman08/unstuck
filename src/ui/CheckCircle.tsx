@@ -1,6 +1,7 @@
-// CheckCircle: the big check-off control for a chunk or a day's homework.
+// CheckCircle: the compact (about 18px) check-off box for a chunk or a day's homework; green when
+// checked, 44px hit area on touch.
 //   <CheckCircle checked={chunk.done} onChange={(next) => ...} label={`Mark ${chunk.title} done`} />
-//   size="lg" for the single "next step" on Today.
+//   size="lg" is a slightly larger box (22px).
 // When it becomes checked it plays a short pop animation and, only if settings.sounds is on, a soft
 // two-note chime (generated with WebAudio, no files). The animation is skipped when the OS asks for
 // reduced motion. Pass silent to suppress the sound (e.g. when un-doing programmatically).

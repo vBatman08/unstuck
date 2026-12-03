@@ -17,13 +17,13 @@ export const THEMES: { id: string; name: string; supporter: boolean }[] = [
   { id: 'high-contrast', name: 'High contrast', supporter: true },
 ]
 
-const LIGHT_META = '#faf6f0'
-const DARK_META = '#1b1815'
+const LIGHT_META = '#f5f4ef'
+const DARK_META = '#141417'
 
 /** Set data-theme on <html> and keep the browser UI colour (theme-color) in step. */
 export function applyTheme(id: string): void {
   if (typeof document === 'undefined') return
-  const theme = THEMES.some((t) => t.id === id) ? id : 'auto'
+  const theme = THEMES.some((t) => t.id === id) ? id : 'light'
   const root = document.documentElement
   root.setAttribute('data-theme', theme)
   const metas = document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]')

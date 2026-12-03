@@ -1,4 +1,5 @@
-// SectionHeader: heading for a group on a screen, with optional count line and a right-side action.
+// SectionHeader: the planner's .sec label (11px uppercase muted) for a group, with an optional
+// inline note and a right-side action.
 //   <SectionHeader title="Later today" subtitle="2h 15m planned" action={<Button variant="ghost">Edit</Button>} />
 // level sets the heading element (default h2).
 import type { ReactNode } from 'react'

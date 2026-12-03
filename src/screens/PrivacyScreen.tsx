@@ -2,7 +2,7 @@
 import { CONTACT_EMAIL } from '../config'
 import { relayAvailable } from '../lib/fetchFeed'
 import '../features/settings/settings.css'
-import { Card, PageHeader, Stack } from '../ui'
+import { Card, Text } from '../ui'
 
 const SECTIONS: { title: string; body: string[]; list?: boolean }[] = [
   {
@@ -29,7 +29,7 @@ const SECTIONS: { title: string; body: string[]; list?: boolean }[] = [
   {
     title: 'Your controls',
     body: [
-      'In Settings you can download a backup of everything, restore from one, or erase everything. Erasing removes all of it from this browser.',
+      'Under History & backup you can download a backup of everything, restore from one, or erase everything. Erasing removes all of it from this browser.',
     ],
   },
   {
@@ -44,12 +44,18 @@ const SECTIONS: { title: string; body: string[]; list?: boolean }[] = [
 
 export default function PrivacyScreen() {
   return (
-    <Stack gap={5}>
-      <PageHeader title="Privacy" subtitle="The short version, in plain words." backTo="/settings" />
+    <div className="setup">
+      <a className="set-back" href="#/setup?s=about">
+        Back
+      </a>
+      <h1 className="set-h1">Privacy</h1>
+      <Text variant="small" muted>
+        The short version, in plain words.
+      </Text>
       <p className="set-note">Draft: have this checked before launch. It has not had a legal review.</p>
-      {SECTIONS.map((s) => (
-        <Card key={s.title} as="section">
-          <div className="set-prose">
+      <Card as="section">
+        {SECTIONS.map((s) => (
+          <div className="set-prose" key={s.title}>
             <h2>{s.title}</h2>
             {s.list ? (
               <ul>
@@ -58,25 +64,19 @@ export default function PrivacyScreen() {
                 ))}
               </ul>
             ) : (
-              <Stack gap={3}>
-                {s.body.map((b) => (
-                  <p key={b}>{b}</p>
-                ))}
-              </Stack>
+              s.body.map((b) => <p key={b}>{b}</p>)
             )}
           </div>
-        </Card>
-      ))}
-      {CONTACT_EMAIL ? (
-        <Card as="section">
+        ))}
+        {CONTACT_EMAIL ? (
           <div className="set-prose">
             <h2>Contact</h2>
             <p>
               Questions or feedback: <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>
             </p>
           </div>
-        </Card>
-      ) : null}
-    </Stack>
+        ) : null}
+      </Card>
+    </div>
   )
 }

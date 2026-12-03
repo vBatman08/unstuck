@@ -1,5 +1,4 @@
-/* Settings and privacy layout. Tokens only. */
-.set-pad { padding: var(--space-4) var(--space-4) 0; }
+/* Setup, settings cards and privacy layout. Tokens only. */
 .set-two { display: grid; grid-template-columns: 1fr; gap: var(--space-3); }
 @media (min-width: 480px) { .set-two { grid-template-columns: 1fr 1fr; } }
 .set-fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
@@ -8,7 +7,29 @@
 .set-chips .u-badge { margin-left: var(--space-2); }
 .set-actions { display: flex; flex-wrap: wrap; gap: var(--space-3); }
 .set-gap { margin-top: var(--space-4); }
+.set-h2 { font-size: var(--fs-lg); line-height: var(--lh-tight); margin: 0; }
+.set-h1 { font-size: var(--fs-2xl); line-height: var(--lh-tight); margin: 0; }
+.set-note { border: var(--border-w) dashed var(--control-border); border-radius: var(--radius-sm); padding: var(--space-3) var(--space-4); color: var(--text-muted); font-size: var(--fs-sm); margin: 0; }
+
+/* Setup page */
+.setup { max-width: 760px; margin-inline: auto; display: flex; flex-direction: column; gap: var(--space-4); }
+.setup-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
+.setup-list { padding: 0 var(--space-4); }
+.setup-item { border-top: var(--border-w) solid var(--border); }
+.setup-item:first-child { border-top: 0; }
+.setup-item .u-disc-btn { padding: var(--space-3) 0; }
+.setup-item .u-disc-body { padding: var(--space-1) 0 var(--space-4); }
+.setup-sum { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-3); }
+.setup-title { font-weight: 700; }
+.setup-state { color: var(--text-muted); font-size: var(--fs-sm); font-weight: 400; }
+
+/* Privacy page */
+.set-prose { padding: var(--space-4) 0; border-top: var(--border-w) solid var(--border); }
 .set-prose h2 { font-size: var(--fs-lg); margin: 0 0 var(--space-2); }
+.set-prose:first-child { border-top: 0; }
 .set-prose p, .set-prose ul { margin: 0; }
 .set-prose ul { padding-left: var(--space-5); display: flex; flex-direction: column; gap: var(--space-1); }
-.set-note { border: var(--border-w) dashed var(--control-border); border-radius: var(--radius-md); padding: var(--space-3) var(--space-4); color: var(--text-muted); font-size: var(--fs-sm); }
+.set-prose p + p { margin-top: var(--space-2); }
+.set-back { display: inline-flex; align-items: center; min-height: var(--tap); font-weight: 600; }
+.setup a.set-back { font-weight: 400; }
+.setup-body { display: flex; flex-direction: column; gap: var(--space-3); }

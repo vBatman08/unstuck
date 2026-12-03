@@ -1,18 +1,32 @@
 /*
  * Design tokens. Everything visual comes from these custom properties.
  *
+ * The look is the original finals planner's: dense, plain, system font, light by default.
+ *
  * How to use:
  *   - Never hard-code a colour, radius, spacing or font size in a component; use var(--token).
  *   - Themes are selected by data-theme on <html> (set from settings.theme in App.tsx):
- *       auto (follows the OS), light, dark              -> free for everyone
- *       dusk, forest, paper, high-contrast              -> supporter thank-you themes, cosmetic only
+ *       light (default), auto (follows the OS: light or dark), dark   -> free for everyone
+ *       dusk, forest, paper, high-contrast                            -> supporter themes, cosmetic only
  *   - Text colours that sit on a coloured surface are paired: --critical on --critical-bg,
- *     --accent on --bg, --on-accent on --accent, and so on. All pairs are >= 4.5:1.
- *   - Course colours: var(--course-0) ... var(--course-7). Safe as TEXT or ICON colour on
- *     --bg, --surface and --accent-soft (>= 4.5:1). Use a tinted background via
- *     color-mix(in srgb, var(--course-N) 14%, var(--surface)).
- *   - Coach levels (critical, warn, ahead, info) always come with an icon and a word in <Banner>,
- *     so colour is never the only signal.
+ *     --accent on --bg, --on-accent on --accent, --warn on --warn-bg, --ahead on --ahead-bg,
+ *     --on-course on --course-N. All pairs are >= 4.5:1.
+ *   - Course colours: var(--course-0) ... var(--course-7). Use them as the solid <Tag> fill (text is
+ *     --on-course) or as text/icon colour on --bg, --surface and --accent-soft (>= 4.5:1). A tinted
+ *     background: color-mix(in srgb, var(--course-N) 14%, var(--surface)).
+ *   - Coach levels (critical, warn, ahead, info) always come with a word or icon in <Banner>, so
+ *     colour is never the only signal.
+ *
+ * Type scale (px on laptop; --fs-base becomes 15px under 600px):
+ *   --fs-xs 11px (tags, stat labels, section labels), --fs-sm 12px (small text), --fs-base 14px/15px,
+ *   --fs-lg 16px (h2, stat values), --fs-xl 18px, --fs-2xl 22px (h1).
+ * Spacing: --space-1..8 = 3, 6, 8, 12, 16, 24, 32, 48 px. --row-pad = vertical padding of a task row.
+ * Radii: --radius-sm 8px (controls), --radius-md 14px (cards), --radius-lg 14px, --radius-xs 5px (tags),
+ *   --radius-pill 999px.
+ * Controls: --ctl-h = visual height of a button/input (30px laptop, 44px on touch). --tap = minimum hit
+ *   area (32px laptop, 44px under 600px or on a coarse pointer). --btn-border = bordered-button outline,
+ *   --control-border = form-field outline (>= 3:1).
+ * Shadows: none, except --shadow-sheet on dialogs and toasts.
  */
 
 /* ---------- Non-colour tokens (shared by every theme) ---------- */
@@ -20,41 +34,45 @@
   --font: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
   --font-display: var(--font);
 
-  --fs-sm: 0.9rem;
-  --fs-base: 1rem;
-  --fs-lg: 1.125rem;
-  --fs-xl: 1.375rem;
-  --fs-2xl: 1.75rem;
-  --lh: 1.5;
+  --fs-xs: 11px;
+  --fs-sm: 12px;
+  --fs-base: 14px;
+  --fs-lg: 16px;
+  --fs-xl: 18px;
+  --fs-2xl: 22px;
+  --lh: 1.45;
   --lh-tight: 1.25;
 
-  --space-1: 0.25rem;
-  --space-2: 0.5rem;
-  --space-3: 0.75rem;
-  --space-4: 1rem;
-  --space-5: 1.5rem;
-  --space-6: 2rem;
-  --space-7: 3rem;
-  --space-8: 4rem;
+  --space-1: 3px;
+  --space-2: 6px;
+  --space-3: 8px;
+  --space-4: 12px;
+  --space-5: 16px;
+  --space-6: 24px;
+  --space-7: 32px;
+  --space-8: 48px;
+  --row-pad: 8px;
 
+  --radius-xs: 5px;
   --radius-sm: 8px;
   --radius-md: 14px;
-  --radius-lg: 22px;
+  --radius-lg: 14px;
   --radius-pill: 999px;
 
   --border-w: 1px;
-  --tap: 44px;
-  --focus-w: 3px;
+  --ctl-h: 30px;
+  --tap: 32px;
+  --focus-w: 2px;
 
-  --shadow-1: 0 1px 2px rgb(0 0 0 / 0.06);
+  --shadow-1: none;
   --shadow-sheet: 0 -6px 30px rgb(0 0 0 / 0.18);
 
-  --content-max: 42rem;
-  --rail-w: 15rem;
-  --tabbar-h: 4rem;
-  --gutter: var(--space-4);
+  --content-max: 1180px;
+  --rail-w: 0px;
+  --tabbar-h: 0px;
+  --gutter: 18px;
 
-  --dur: 160ms;
+  --dur: 140ms;
   --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
 
   --safe-top: env(safe-area-inset-top, 0px);
@@ -63,121 +81,137 @@
   --safe-left: env(safe-area-inset-left, 0px);
 }
 
-@media (min-width: 900px) {
+@media (max-width: 599px) {
   :root {
-    --gutter: var(--space-6);
+    --fs-base: 15px;
+    --gutter: 10px;
+    --row-pad: 10px;
+    --ctl-h: 44px;
+    --tap: 44px;
+  }
+}
+@media (pointer: coarse) {
+  :root {
+    --ctl-h: 44px;
+    --tap: 44px;
+    --row-pad: 10px;
   }
 }
 
-/* ---------- Light (default; also theme 'light' and 'auto' in a light OS) ---------- */
+/* ---------- Light (the planner; default, and theme 'light') ---------- */
 :root,
-:root[data-theme='light'],
-:root[data-theme='auto'] {
+:root[data-theme='light'] {
   color-scheme: light;
-  --bg: #faf6f0;
-  --surface: #fffdf9;
-  --surface-2: #f2ebe0;
-  --border: #e3d9ca;
-  --control-border: #8c8070;
-  --text: #2b2622;
-  --text-muted: #675d52;
-  --accent: #a9461f;
-  --accent-hover: #8f3a18;
-  --accent-soft: #f6e3d8;
+  --bg: #f5f4ef;
+  --surface: #ffffff;
+  --surface-2: #f0efe9;
+  --border: #e5e3dc;
+  --btn-border: #cfcdc4;
+  --control-border: #8c8a82;
+  --text: #1c1c1f;
+  --text-muted: #6c6c72;
+  --accent: #2f4bd8;
+  --accent-hover: #2339b0;
+  --accent-soft: #eef1fd;
   --on-accent: #ffffff;
-  --focus: #1d5fbf;
-  --overlay: rgb(43 38 34 / 0.45);
+  --focus: #1d3fd0;
+  --overlay: rgb(28 28 31 / 0.45);
 
-  --critical: #a3261b;
-  --critical-bg: #fbe4df;
-  --warn: #8a5200;
-  --warn-bg: #fbecd0;
-  --ahead: #1f6b3a;
-  --ahead-bg: #dff0e1;
-  --info: #2a5a8a;
-  --info-bg: #e0ecf7;
+  --critical: #b42318;
+  --critical-bg: #fdeceb;
+  --warn: #9a5b00;
+  --warn-bg: #fff4df;
+  --ahead: #17783a;
+  --ahead-bg: #e7f5ec;
+  --info: #2f4bd8;
+  --info-bg: #eef1fd;
 
-  --course-0: #b3402f;
-  --course-1: #9a5400;
-  --course-2: #656500;
-  --course-3: #2b7339;
-  --course-4: #0d6f74;
-  --course-5: #2c5fae;
-  --course-6: #6845b3;
-  --course-7: #a2386f;
+  --course-0: #3f5bd9;
+  --course-1: #c0461b;
+  --course-2: #7a3fd1;
+  --course-3: #177540;
+  --course-4: #0b7489;
+  --course-5: #945b00;
+  --course-6: #b0305f;
+  --course-7: #4d6b00;
+  --on-course: #ffffff;
 }
 
-/* ---------- Dark ---------- */
+/* ---------- Dark; also 'auto' when the OS is dark (auto in a light OS uses the light block above) ---------- */
 @media (prefers-color-scheme: dark) {
   :root[data-theme='auto'] {
     color-scheme: dark;
-    --bg: #1b1815;
-    --surface: #26221e;
-    --surface-2: #14110f;
-    --border: #3a342e;
-    --control-border: #978d7e;
-    --text: #f2ece4;
-    --text-muted: #b8ada0;
-    --accent: #f0a27a;
-    --accent-hover: #f5b595;
-    --accent-soft: #3b2a20;
-    --on-accent: #1b1815;
-    --focus: #8fc0f0;
+    --bg: #141417;
+    --surface: #1d1d21;
+    --surface-2: #26262b;
+    --border: #34343a;
+    --btn-border: #4a4a52;
+    --control-border: #7d7d88;
+    --text: #ececef;
+    --text-muted: #a4a4ae;
+    --accent: #8da2ff;
+    --accent-hover: #a9b8ff;
+    --accent-soft: #232a52;
+    --on-accent: #101018;
+    --focus: #9ec8ff;
     --overlay: rgb(0 0 0 / 0.6);
 
     --critical: #ff9e91;
-    --critical-bg: #402320;
+    --critical-bg: #3b2022;
     --warn: #f2c067;
-    --warn-bg: #3c2d12;
+    --warn-bg: #352a14;
     --ahead: #86d49b;
-    --ahead-bg: #1c3524;
-    --info: #8fc0f0;
-    --info-bg: #1c2f45;
+    --ahead-bg: #18301f;
+    --info: #9ec8ff;
+    --info-bg: #1c2b45;
 
-    --course-0: #f08a78;
-    --course-1: #e0a24a;
-    --course-2: #c4c45a;
+    --course-0: #8da2ff;
+    --course-1: #f0906a;
+    --course-2: #bb9af2;
     --course-3: #6fcf86;
     --course-4: #4fc8cc;
-    --course-5: #7aa7f0;
-    --course-6: #b79cf2;
-    --course-7: #ea8cc0;
+    --course-5: #e0a24a;
+    --course-6: #ee8cb4;
+    --course-7: #b5cc5a;
+    --on-course: #101014;
   }
 }
 
 :root[data-theme='dark'] {
   color-scheme: dark;
-  --bg: #1b1815;
-  --surface: #26221e;
-  --surface-2: #14110f;
-  --border: #3a342e;
-  --control-border: #978d7e;
-  --text: #f2ece4;
-  --text-muted: #b8ada0;
-  --accent: #f0a27a;
-  --accent-hover: #f5b595;
-  --accent-soft: #3b2a20;
-  --on-accent: #1b1815;
-  --focus: #8fc0f0;
+  --bg: #141417;
+  --surface: #1d1d21;
+  --surface-2: #26262b;
+  --border: #34343a;
+  --btn-border: #4a4a52;
+  --control-border: #7d7d88;
+  --text: #ececef;
+  --text-muted: #a4a4ae;
+  --accent: #8da2ff;
+  --accent-hover: #a9b8ff;
+  --accent-soft: #232a52;
+  --on-accent: #101018;
+  --focus: #9ec8ff;
   --overlay: rgb(0 0 0 / 0.6);
 
   --critical: #ff9e91;
-  --critical-bg: #402320;
+  --critical-bg: #3b2022;
   --warn: #f2c067;
-  --warn-bg: #3c2d12;
+  --warn-bg: #352a14;
   --ahead: #86d49b;
-  --ahead-bg: #1c3524;
-  --info: #8fc0f0;
-  --info-bg: #1c2f45;
+  --ahead-bg: #18301f;
+  --info: #9ec8ff;
+  --info-bg: #1c2b45;
 
-  --course-0: #f08a78;
-  --course-1: #e0a24a;
-  --course-2: #c4c45a;
+  --course-0: #8da2ff;
+  --course-1: #f0906a;
+  --course-2: #bb9af2;
   --course-3: #6fcf86;
   --course-4: #4fc8cc;
-  --course-5: #7aa7f0;
-  --course-6: #b79cf2;
-  --course-7: #ea8cc0;
+  --course-5: #e0a24a;
+  --course-6: #ee8cb4;
+  --course-7: #b5cc5a;
+  --on-course: #101014;
 }
 
 /* ---------- Supporter themes (cosmetic only) ---------- */
@@ -185,10 +219,11 @@
 /* Dusk: deep blue-violet, soft pink accent. */
 :root[data-theme='dusk'] {
   color-scheme: dark;
-  --bg: #1d1b30;
-  --surface: #28253f;
-  --surface-2: #15132a;
+  --bg: #1b1a2e;
+  --surface: #25233c;
+  --surface-2: #2f2d4b;
   --border: #3d3961;
+  --btn-border: #55507f;
   --control-border: #8e89b8;
   --text: #ece9fb;
   --text-muted: #b5b0d6;
@@ -208,23 +243,25 @@
   --info: #9ec8ff;
   --info-bg: #213459;
 
-  --course-0: #f08a78;
-  --course-1: #e0a24a;
-  --course-2: #c4c45a;
+  --course-0: #8da2ff;
+  --course-1: #f0906a;
+  --course-2: #bb9af2;
   --course-3: #6fcf86;
   --course-4: #4fc8cc;
-  --course-5: #7aa7f0;
-  --course-6: #b79cf2;
-  --course-7: #ea8cc0;
+  --course-5: #e0a24a;
+  --course-6: #ee8cb4;
+  --course-7: #b5cc5a;
+  --on-course: #101014;
 }
 
 /* Forest: dark green, sage accent. */
 :root[data-theme='forest'] {
   color-scheme: dark;
-  --bg: #141f19;
-  --surface: #1d2b23;
-  --surface-2: #0f1813;
+  --bg: #121c17;
+  --surface: #1a2821;
+  --surface-2: #233229;
   --border: #33473b;
+  --btn-border: #4a6355;
   --control-border: #829d8b;
   --text: #e8f1ea;
   --text-muted: #a9bfb0;
@@ -241,17 +278,18 @@
   --warn-bg: #3a3017;
   --ahead: #86d49b;
   --ahead-bg: #1e3b2a;
-  --info: #8fc0f0;
+  --info: #9ec8ff;
   --info-bg: #1d3447;
 
-  --course-0: #f08a78;
-  --course-1: #e0a24a;
-  --course-2: #c4c45a;
+  --course-0: #8da2ff;
+  --course-1: #f0906a;
+  --course-2: #bb9af2;
   --course-3: #6fcf86;
   --course-4: #4fc8cc;
-  --course-5: #7aa7f0;
-  --course-6: #b79cf2;
-  --course-7: #ea8cc0;
+  --course-5: #e0a24a;
+  --course-6: #ee8cb4;
+  --course-7: #b5cc5a;
+  --on-course: #101014;
 }
 
 /* Paper: warm cream, ink-teal accent, serif type (system serif, no web fonts). */
@@ -260,8 +298,9 @@
   --font: Charter, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
   --bg: #f4efe4;
   --surface: #fbf8f0;
-  --surface-2: #e9e2d2;
-  --border: #d8cfba;
+  --surface-2: #ebe4d3;
+  --border: #ddd4bf;
+  --btn-border: #c4b99f;
   --control-border: #7d725b;
   --text: #231f1a;
   --text-muted: #5e5648;
@@ -281,14 +320,15 @@
   --info: #2a5a8a;
   --info-bg: #dde8f2;
 
-  --course-0: #a13828;
-  --course-1: #8c4c00;
-  --course-2: #656500;
+  --course-0: #3d58cc;
+  --course-1: #a93a2a;
+  --course-2: #6845b3;
   --course-3: #2b7339;
   --course-4: #0d6f74;
-  --course-5: #2c5fae;
-  --course-6: #6845b3;
-  --course-7: #a2386f;
+  --course-5: #8c5600;
+  --course-6: #a2386f;
+  --course-7: #4d6400;
+  --on-course: #ffffff;
 }
 
 /* High contrast: black and white, yellow accent, heavier borders. */
@@ -298,8 +338,9 @@
   --focus-w: 4px;
   --bg: #000000;
   --surface: #0a0a0a;
-  --surface-2: #000000;
+  --surface-2: #1a1a1a;
   --border: #ffffff;
+  --btn-border: #ffffff;
   --control-border: #ffffff;
   --text: #ffffff;
   --text-muted: #e0e0e0;
@@ -319,12 +360,13 @@
   --info: #7fd0ff;
   --info-bg: #00182a;
 
-  --course-0: #ff9a8a;
-  --course-1: #ffbb55;
-  --course-2: #d6d655;
+  --course-0: #9ab0ff;
+  --course-1: #ff9a8a;
+  --course-2: #c4a8ff;
   --course-3: #7dff9e;
   --course-4: #55e0e6;
-  --course-5: #8ab4ff;
-  --course-6: #c4a8ff;
-  --course-7: #ff9ad0;
+  --course-5: #ffbb55;
+  --course-6: #ff9ad0;
+  --course-7: #d6e655;
+  --on-course: #000000;
 }

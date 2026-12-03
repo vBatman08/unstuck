@@ -6,7 +6,7 @@ import type { CSSProperties } from 'react'
 import { Check, Pencil, Plus } from 'lucide-react'
 import { fmtMin, newId } from '../../engine/time'
 import { useStore } from '../../store'
-import { Button, Card, ChipGroup, ConfirmDialog, EmptyState, IconButton, MinutesStepper, Sheet, Stack, Text, TextInput, useToast } from '../../ui'
+import { Button, ChipGroup, ConfirmDialog, EmptyState, IconButton, MinutesStepper, Sheet, Stack, Text, Tag, TextInput, useToast } from '../../ui'
 import type { Course } from '../../types'
 import { describeDays } from '../tasks/taskLogic'
 import './courses.css'
@@ -116,23 +116,18 @@ export function CourseManager() {
           <ul className="cm-list" aria-label="Classes">
             {courses.map((c) => (
               <li key={c.id}>
-                <Card>
-                  <div className="cm-row">
-                    <Swatch color={c.color} />
-                    <div className="cm-main">
-                      <strong>{c.name}</strong>
-                      <Text variant="small" muted>
-                        {summary(c)}
-                      </Text>
-                    </div>
-                    <IconButton aria-label={`Edit ${c.name}`} icon={<Pencil aria-hidden="true" />} onClick={() => openEdit(c)} />
-                  </div>
-                </Card>
+                <div className="cm-row">
+                  <Tag color={c.color}>{c.name}</Tag>
+                  <Text variant="small" muted className="cm-main">
+                    {summary(c)}
+                  </Text>
+                  <IconButton aria-label={`Edit ${c.name}`} icon={<Pencil aria-hidden="true" />} onClick={() => openEdit(c)} />
+                </div>
               </li>
             ))}
           </ul>
           <div>
-            <Button variant="secondary" icon={<Plus aria-hidden="true" />} onClick={openNew}>
+            <Button variant="secondary" size="tiny" icon={<Plus aria-hidden="true" />} onClick={openNew}>
               Add a class
             </Button>
           </div>

@@ -1,11 +1,13 @@
 // DayBlocks: one day's time blocks as chips, with +30m / -30m / + Block and reset to the usual week.
 //   <DayBlocks date="2026-12-03" compact />
+// The planner's chips ("4:00pm-6:00pm" with a labelled x) and tiny +30m / -30m / + Block buttons.
+// The add-block form is inline on laptop and the bottom Sheet under 600px.
 import { useState } from 'react'
-import { Plus, X } from 'lucide-react'
+import { X } from 'lucide-react'
 import { blocksForDate } from '../../engine/schedule'
 import { clockToMin, fmtDate, fmtMin, minToClock } from '../../engine/time'
 import { useNow, useStore } from '../../store'
-import { Button, IconButton, Row, Sheet, Stack, Text, TimeInput, useToast } from '../../ui'
+import { Button, IconButton, Sheet, Stack, Text, TimeInput, useIsNarrow, useToast } from '../../ui'
 import type { ISODate, TimeBlock } from '../../types'
 import { checkBlock, fmtRange } from './blockMath'
 import { useDayPlan } from './useDayPlan'
@@ -27,6 +29,7 @@ export function DayBlocks({ date, compact }: { date: ISODate; compact?: boolean 
   const now = useNow()
   const toast = useToast()
   const plan = useDayPlan(date)
+  const narrow = useIsNarrow()
   const [open, setOpen] = useState(false)
   const [start, setStart] = useState('16:00')
   const [end, setEnd] = useState('18:00')
@@ -91,6 +94,13 @@ export function DayBlocks({ date, compact }: { date: ISODate; compact?: boolean 
     withUndo(`Added ${fmtRange(res)} on ${label}.`, prev)
   }
 
+  const form = (
+    <>
+      <TimeInput label="Start" value={start} onChange={(v) => { setStart(v); setError(undefined) }} />
+      <TimeInput label="End" value={end} onChange={(v) => { setEnd(v); setError(undefined) }} error={error} />
+    </>
+  )
+
   return (
     <div className={compact ? 'blk blk--compact' : 'blk'}>
       {blocks.length === 0 ? (
@@ -111,26 +121,40 @@ export function DayBlocks({ date, compact }: { date: ISODate; compact?: boolean 
           })}
         </ul>
       )}
-      <Row gap={2} wrap>
-        <Button variant="secondary" onClick={add30} aria-label={`Add 30m to ${label}`}>+30m</Button>
-        <Button variant="secondary" onClick={cut30} disabled={blocks.length === 0} aria-label={`Remove 30m from ${label}`}>-30m</Button>
-        <Button variant="ghost" icon={<Plus aria-hidden="true" />} onClick={openSheet} aria-label={`Add a block on ${label}`}>Block</Button>
-      </Row>
-      {
-        <Row gap={2} wrap>
-          <Text variant="small" muted>{custom ? 'Custom times for this day.' : 'Using the usual week.'}</Text>
-          {custom ? <Button variant="ghost" onClick={reset} aria-label={`Reset ${label} to the usual week`}>Reset to usual</Button> : null}
-        </Row>
-      }
+      <div className="blk-tools">
+        <Button size="tiny" variant="secondary" onClick={add30} aria-label={`Add 30m to ${label}`}>+30m</Button>
+        <Button size="tiny" variant="secondary" onClick={cut30} disabled={blocks.length === 0} aria-label={`Remove 30m from ${label}`}>{'\u221230m'}</Button>
+        <Button size="tiny" variant="secondary" onClick={open ? () => setOpen(false) : openSheet} aria-expanded={narrow ? undefined : open} aria-label={`Add a block on ${label}`}>+ Block</Button>
+        <span className="blk-usual">
+          <Text variant="small" muted as="span">{custom ? 'Custom times for this day.' : 'Using the usual week.'}</Text>
+          {custom ? <Button size="tiny" variant="ghost" onClick={reset} aria-label={`Reset ${label} to the usual week`}>Reset to usual</Button> : null}
+        </span>
+      </div>
+      {open && !narrow ? (
+        <form
+          className="blk-form"
+          aria-label={`Add a block on ${label}`}
+          onSubmit={(e) => {
+            e.preventDefault()
+            save()
+          }}
+          onKeyDown={(e) => {
+            if (e.key === 'Escape') setOpen(false)
+          }}
+        >
+          {form}
+          <Button size="tiny" type="submit">Add block</Button>
+          <Button size="tiny" variant="ghost" onClick={() => setOpen(false)}>Cancel</Button>
+        </form>
+      ) : null}
       <Sheet
-        open={open}
+        open={open && narrow}
         onClose={() => setOpen(false)}
         title={`Add a block on ${label}`}
         footer={<Button onClick={save}>Add block</Button>}
       >
         <Stack gap={4}>
-          <TimeInput label="Start" value={start} onChange={(v) => { setStart(v); setError(undefined) }} />
-          <TimeInput label="End" value={end} onChange={(v) => { setEnd(v); setError(undefined) }} error={error} />
+          {form}
           <Text variant="small" muted>Work is planned inside blocks. Nothing is planned outside them.</Text>
         </Stack>
       </Sheet>

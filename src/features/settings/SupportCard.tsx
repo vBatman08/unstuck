@@ -3,16 +3,19 @@ import { ExternalLink } from 'lucide-react'
 import { SUPPORT_URL } from '../../config'
 import { THEMES } from '../../ui'
 import { useStore } from '../../store'
-import { Badge, Card, SectionHeader, Stack, Text, Toggle } from '../../ui'
+import { Badge, Stack, Text, Toggle } from '../../ui'
 
 export function SupportCard() {
   const supporter = useStore((s) => s.state.settings.supporter)
   const theme = useStore((s) => s.state.settings.theme)
   const act = useStore((s) => s.act)
   return (
-    <Card>
-      <Stack gap={4}>
-        <SectionHeader title="Support this" action={supporter ? <Badge>Supporter</Badge> : undefined} />
+    <Stack gap={3}>
+      {supporter ? (
+        <div>
+          <Badge>Supporter</Badge>
+        </div>
+      ) : null}
         <Text>Unstuck is free forever, with no ads and nothing locked. Donations cover hosting.</Text>
         {SUPPORT_URL ? (
           <div>
@@ -33,10 +36,9 @@ export function SupportCard() {
           checked={supporter}
           onChange={(on) => {
             const lockedTheme = THEMES.find((t) => t.id === theme)?.supporter
-            act.updateSettings(on ? { supporter: true } : { supporter: false, sounds: false, ...(lockedTheme ? { theme: 'auto' } : {}) })
+            act.updateSettings(on ? { supporter: true } : { supporter: false, sounds: false, ...(lockedTheme ? { theme: 'light' } : {}) })
           }}
         />
-      </Stack>
-    </Card>
+    </Stack>
   )
 }

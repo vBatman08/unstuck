@@ -4,7 +4,8 @@ import { useMemo } from 'react'
 import { CircleCheck, CircleAlert } from 'lucide-react'
 import { fmtDue, fmtMin } from '../../engine/time'
 import { useSchedule, useStore } from '../../store'
-import { Badge, Button, Card, PageHeader, SectionHeader, Stack, Text, useToast } from '../../ui'
+import { Button, Stack, Tag, Text, useToast } from '../../ui'
+import { navigate } from '../../lib/router'
 import { cutCandidates } from './taskLogic'
 import './tasks.css'
 
@@ -28,20 +29,28 @@ export function CutList() {
   }
 
   return (
-    <Stack gap={5}>
-      <PageHeader title="What could go" backTo="/tasks" subtitle="Cutting never deletes. A cut task stays in your list and can be put back." />
-      <Card tone={short > 0 ? 'plain' : 'accent'} role="status" aria-live="polite">
+    <Stack gap={4}>
+      <div className="tk-top">
+        <Button variant="secondary" size="tiny" onClick={() => navigate('/tasks')}>
+          Back to tasks
+        </Button>
+        <h2 className="tk-h">What could go</h2>
+      </div>
+      <Text variant="small" muted>
+        Cutting never deletes. A cut task stays in your list and can be put back.
+      </Text>
+      <div className={`tk-status${short > 0 ? ' tk-status--short' : ''}`} role="status" aria-live="polite">
         <Text strong className="tk-flag">
           {short > 0 ? <CircleAlert aria-hidden="true" /> : <CircleCheck aria-hidden="true" />}
           {short > 0 ? `You're ${fmtMin(short)} short overall.` : 'Everything fits now.'}
         </Text>
-      </Card>
+      </div>
 
       {candidates.length === 0 ? (
         <Text muted>There is no unfinished work to cut.</Text>
       ) : (
         <Stack gap={3}>
-          <SectionHeader title="Unfinished work" subtitle="Largest remaining time first" />
+          <h3 className="tk-sec">Unfinished work <span className="tk-muted">Largest remaining time first</span></h3>
           {candidates.map(({ task, remainingMin }) => {
             const course = courses.find((c) => c.id === task.courseId)
             return (
@@ -53,11 +62,11 @@ export function CutList() {
                   </span>
                   {course ? (
                     <span>
-                      <Badge course={course.color}>{course.name}</Badge>
+                      <Tag color={course.color}>{course.name}</Tag>
                     </span>
                   ) : null}
                 </span>
-                <Button variant="secondary" aria-label={`Cut ${task.title}`} onClick={() => cut(task.id, task.title, remainingMin)}>
+                <Button variant="secondary" size="tiny" aria-label={`Cut ${task.title}`} onClick={() => cut(task.id, task.title, remainingMin)}>
                   Cut
                 </Button>
               </div>
@@ -68,14 +77,14 @@ export function CutList() {
 
       {alreadyCut.length > 0 ? (
         <Stack gap={3}>
-          <SectionHeader title="Already cut" />
+          <h3 className="tk-sec">Already cut</h3>
           {alreadyCut.map((t) => (
             <div className="tk-cut-row" key={t.id}>
               <span className="tk-cut-main">
                 <strong>{t.title}</strong>
                 <span className="tk-cut-sub">Due {fmtDue(t.due)}</span>
               </span>
-              <Button variant="secondary" aria-label={`Put back ${t.title}`} onClick={() => putBack(t.id, t.title)}>
+              <Button variant="secondary" size="tiny" aria-label={`Put back ${t.title}`} onClick={() => putBack(t.id, t.title)}>
                 Put back
               </Button>
             </div>

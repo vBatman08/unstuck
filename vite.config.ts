@@ -100,8 +100,8 @@ export default defineConfig({
         start_url: './#/today',
         scope: './',
         id: './',
-        theme_color: '#faf6f0',
-        background_color: '#faf6f0',
+        theme_color: '#f5f4ef',
+        background_color: '#f5f4ef',
         categories: ['education', 'productivity'],
         icons: [
           { src: 'icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
