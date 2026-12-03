@@ -248,3 +248,101 @@ Keep everything already there unless listed. Same tone rules. Cap stays at 4.
   `Today is closed. What was left moved to the next free time.` and no `behind` message.
 - `buildReminders`: no `blockStart` reminders on an ended day; `fallingBehind` reminder also when
   `behindClockMin > 0` at the end of today's last block.
+
+---
+
+# Revision 3 — one page, in the look of the original finals planner
+
+**UI only. Nothing in `src/engine/**`, `src/store.ts`, `src/types.ts` or `src/lib/**` changes**
+(except `src/lib/router.ts`). Scheduling, Canvas import, busy calendars, templates, bulk dates,
+reminders, backup and first-run setup keep working exactly as they do now; only where they
+live and how they look changes. Where this section disagrees with the "Design" section above or
+with earlier layout decisions, this section wins. When in doubt, do what the original planner
+does: `/Users/kabeer/Downloads/finals-planner.html` (read its `<style>` block and its
+`header()`, `planView()`, `itemRow()`, `blockChips()`, `tasksView()`, `historyView()` functions).
+That file is a reference only: never copy its course names or tasks into this repo.
+
+## Look (the planner's)
+
+- Default theme is the planner's light look for everyone (`settings.theme` default `'light'`):
+  page `#f5f4ef`, cards `#fff`, text `#1c1c1f`, muted `#6c6c72`, lines `#e5e3dc`, soft fill
+  `#f0efe9`, accent `#2f4bd8` on `#eef1fd`, red `#b42318` on `#fdeceb`, amber `#9a5b00` on
+  `#fff4df`, green `#17783a` on `#e7f5ec`. Dark, "Match my device" and the supporter themes
+  stay selectable in Setup, re-tuned to the same structure.
+- Dense and plain like the planner: system font, base text 14px on laptop and 15px on phone,
+  small text 12px, h1 22px, h2 16px. Cards: white, 1px line, 14px radius, 14px padding.
+  Buttons: small, bordered, 8px radius (`primary` = filled accent, `ghost` = no border, a `tiny`
+  size for inline controls). Pills fully rounded. No shadows, no large hero cards, no icons where
+  a word does (icons only for ⋯, ×, and the status markers that must not rely on colour).
+- Class tag: the planner's solid coloured tag with white text (11px, bold, 5px radius). Course
+  palette = the planner's six colours plus two more, each ≥ 4.5:1 against white text.
+- Check-off control: a compact checkbox (about 18px, green when checked), not a large circle.
+- **Touch**: on coarse pointers / under 600px every tappable control has a hit area of at least
+  44×44px (the visual can stay small; pad the hit area), form inputs use 16px text so iOS does
+  not zoom, and rows have enough vertical padding to tap without mis-hits.
+- Page container: max-width 1180px, padding 20px 18px (14px 10px on phone). No bottom tab bar,
+  no side rail.
+
+## Structure: one page
+
+```
+Unstuck                                   [Study done] [Slack left] [Pushed, last 3 days]  [Setup]
+Wed Dec 2
+(deadline pills: "5 days  Biology unit test · Dec 8" ...)        ← wrap; highlighted at ≤ 3 days
+Schedule | All tasks | History & backup                          ← the planner's underline switch
+────────────────────────────────────────────────────────────────
+(view)
+```
+
+- **Header** (always visible on the main page): app name and today's date; the three numbers as
+  the planner's small stat tiles (value on top, tiny uppercase label under it; amber/red value
+  when it is a problem, plus a word so colour is not the only signal); a **Setup** button.
+- **Deadline pills**: the planner's `.exam` pills (days-left badge + label + short date).
+- **View switch**: three links styled as the planner's tabs. Routes: `#/today` (also `#/plan`)
+  = Schedule, `#/tasks` = All tasks, `#/history` = History & backup. `#/setup` (also
+  `#/settings`, and `#/import` which opens the Import section) = Setup page, `#/privacy`.
+  All existing `navigate()` targets and query strings (`/tasks?open=`, `/tasks?add=1`,
+  `/tasks?cut=1`, `/today?focus=`, `/today?earlier=1`, `/import`) must keep working.
+- **Schedule view**, top to bottom:
+  1. **One warning**: the first coach message as a planner-style alert (tinted background, text,
+     its fix buttons inline as tiny buttons). If there are more: a quiet "2 more" link that
+     expands them in place.
+  2. **Today card** (the planner's): heading "Today · Wed Dec 2", one muted line
+     "4h of work time · 30m done · 3h 30m still planned", the "I'm done for today" / "Resume
+     today" button on the right; block chips with × and "+30m / −30m / + Block"; thin progress
+     bar; "behind the clock" note when it applies; a **slim next-up line** (one row: "Next:"
+     tag, title, minutes, and a small **Start** button that opens the focus timer; never a card);
+     section label "To do" and the rows; "Done today"; "Earlier · unchecked homework".
+  3. **Coming up**: a responsive grid of day cards (`repeat(auto-fill, minmax(270px, 1fr))`),
+     each with day name, "planned / capacity", deadline badges, block chips and controls, thin
+     bar, rows, "Nothing planned" when empty.
+     **On phone (under 600px): tomorrow is open; every later day is collapsed** to one tappable
+     summary line (day, planned / capacity, deadline badges, a chevron) that expands in place.
+     On laptop all day cards are open.
+  4. Install / backup / donation nudge (unchanged rules), then a collapsed "How it works".
+- **All tasks view**: an "Add work" button (same sheet: template / add it myself / Canvas) and
+  quiet "Classes", "Select" (bulk dates) and "What could go" controls; then one card per class
+  like the planner's: on laptop a compact table (done, task, progress, estimate, start, finish
+  by, scheduled to finish, ⋯), on phone compact two-line rows. Tapping a task opens the existing
+  editor. Filters stay but as one quiet row.
+- **History & backup view**: the planner's past-days table (day, planned, done, pushed, what got
+  pushed) and the backup card (download, restore, erase).
+- **Setup page** (one button, out of the way after first run): a short list of collapsible
+  sections, one line each when closed: Study times (usual week), Classes, Import, Reminders,
+  Due-date rule, Look, Support this, About and privacy. A "Done" button returns to the main
+  page. First-run setup (the three-step flow) is unchanged in behaviour and restyled.
+- **Import section, shortened**: one line per source and the upload button. Full instructions
+  only under a "How do I get this file?" disclosure. "Paste the text instead" stays collapsed.
+  "Nothing leaves your device." appears once, at the top of the Import section (when there is
+  no relay). The review screen keeps every control it has now.
+
+## Rows (the planner's `.item`)
+
+One compact row everywhere (Today, day cards): checkbox · body · ⋯.
+Body line 1: class tag + title ("Biology unit test: Chapter 1 review" — task title, then the
+chunk title after a colon when it adds information; "Homework" for homework).
+Body line 2, 12px muted, items separated by a middle dot: clock range · length ·
+"finish by Dec 8" (or "LATE · was due Dec 8" in red with a marker) · "2h 50m left in task"
+when partial. "Behind the clock" shows as an amber time, plus a small marker.
+The ⋯ menu has exactly today's actions. On laptop it expands inline under the row like the
+planner's `.menu`; under 600px it opens as the existing bottom sheet.

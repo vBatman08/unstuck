@@ -18,7 +18,7 @@ export function initialState(): AppState {
     settings: {
       reminders: { blockStart: true, fallingBehind: true },
       earlyDueRule: { enabled: false, cutoff: '09:00', moveTo: '21:00' },
-      theme: 'auto',
+      theme: 'light',
       supporter: false,
       sounds: false,
       supportAskShown: false,
