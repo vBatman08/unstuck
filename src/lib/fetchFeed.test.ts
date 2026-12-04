@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-async function load(relay: string) {
+async function load(relay: string, apiBase = '') {
   vi.resetModules()
-  vi.doMock('../config', () => ({ RELAY_URL: relay }))
+  vi.doMock('../config', () => ({ RELAY_URL: relay, API_BASE: apiBase, GOOGLE_CLIENT_ID: '', SUPPORT_URL: '' }))
   return import('./fetchFeed')
 }
 
@@ -49,5 +49,118 @@ describe('fetchFeed with a relay', () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response('<html>', { status: 200 })))
     const { fetchFeed } = await load('/api/ics')
     await expect(fetchFeed('https://example.com/a.ics')).rejects.toThrow(/calendar file/)
+  })
+
+  it('sends no Authorization header when signed out', async () => {
+    const fetchMock = vi.fn(async () => new Response('BEGIN:VCALENDAR', { status: 200 }))
+    vi.stubGlobal('fetch', fetchMock)
+    const { fetchFeed } = await load('/api/ics')
+    await fetchFeed('https://example.com/a.ics')
+    const init = (fetchMock.mock.calls[0] as unknown as [string, RequestInit])[1]
+    expect(init.headers).not.toHaveProperty('Authorization')
+    expect(init.credentials).toBe('omit')
+  })
+
+  it('sends the account token as a Bearer header when signed in', async () => {
+    const fetchMock = vi.fn(async () => new Response('BEGIN:VCALENDAR', { status: 200 }))
+    vi.stubGlobal('fetch', fetchMock)
+    const { fetchFeed } = await load('/api/ics', '/api')
+    const { useAccount } = await import('./account')
+    useAccount.setState({ account: { token: 'tok123', email: 'a@b.c', supporterUntil: '2099-01-01', code: 'UNSTUCK-AAAAAAAA' } })
+    await fetchFeed('https://example.com/a.ics')
+    const init = (fetchMock.mock.calls[0] as unknown as [string, RequestInit])[1]
+    expect((init.headers as Record<string, string>).Authorization).toBe('Bearer tok123')
+    expect((init.headers as Record<string, string>)['Content-Type']).toBe('application/json')
+  })
+
+  it('does not send the token to a relay on another host', async () => {
+    const fetchMock = vi.fn(async () => new Response('BEGIN:VCALENDAR', { status: 200 }))
+    vi.stubGlobal('fetch', fetchMock)
+    const { fetchFeed } = await load('https://relay.example/ics', '/api')
+    const { useAccount } = await import('./account')
+    useAccount.setState({ account: { token: 'tok123', email: 'a@b.c', supporterUntil: '2099-01-01', code: 'UNSTUCK-AAAAAAAA' } })
+    await fetchFeed('https://example.com/a.ics')
+    const init = (fetchMock.mock.calls[0] as unknown as [string, RequestInit])[1]
+    expect(init.headers).not.toHaveProperty('Authorization')
+  })
+
+  it('throws a FeedLimitError carrying the limit on 429', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ error: 'limit', limit: 100 }), { status: 429 })))
+    const { fetchFeed, FeedLimitError } = await load('/api/ics')
+    const err = await fetchFeed('https://example.com/a.ics').catch((e: unknown) => e)
+    expect(err).toBeInstanceOf(FeedLimitError)
+    expect((err as InstanceType<typeof FeedLimitError>).limit).toBe(100)
+  })
+
+  it('carries the scope from the 429 body', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ error: 'limit', limit: 3, scope: 'network' }), { status: 429 })))
+    const { fetchFeed, FeedLimitError } = await load('/api/ics')
+    const err = await fetchFeed('https://example.com/a.ics').catch((e: unknown) => e)
+    expect((err as InstanceType<typeof FeedLimitError>).scope).toBe('network')
+    expect((err as Error).message).toMatch(/This network/)
+  })
+
+  it('falls back to the free limit when the 429 body is unreadable', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('nope', { status: 429 })))
+    const { fetchFeed, FeedLimitError } = await load('/api/ics')
+    const err = await fetchFeed('https://example.com/a.ics').catch((e: unknown) => e)
+    expect(err).toBeInstanceOf(FeedLimitError)
+    expect((err as InstanceType<typeof FeedLimitError>).limit).toBe(3)
+  })
+})
+
+describe('device id', () => {
+  const fake = () => {
+    const m = new Map<string, string>()
+    return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v), removeItem: (k: string) => void m.delete(k), m }
+  }
+  it('is made once, stored and reused', async () => {
+    const { deviceId, DEVICE_KEY } = await load('/api/ics')
+    const st = fake()
+    let n = 0
+    const make = () => `made-id-${++n}`
+    expect(deviceId(st, make)).toBe('made-id-1')
+    expect(deviceId(st, make)).toBe('made-id-1')
+    expect(st.m.get(DEVICE_KEY)).toBe('made-id-1')
+  })
+  it('is null when storage is unavailable or throws', async () => {
+    const { deviceId } = await load('/api/ics')
+    expect(deviceId(null, () => 'abcdefgh')).toBeNull()
+    const bad = { getItem: () => { throw new Error('x') }, setItem: () => {}, removeItem: () => {} }
+    expect(deviceId(bad, () => 'abcdefgh')).toBeNull()
+  })
+  it('is sent as X-Unstuck-Device on relay requests', async () => {
+    const fetchMock = vi.fn(async () => new Response('BEGIN:VCALENDAR\nEND:VCALENDAR', { status: 200 }))
+    vi.stubGlobal('fetch', fetchMock)
+    const store = new Map<string, string>()
+    vi.stubGlobal('localStorage', {
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => void store.set(k, v),
+      removeItem: (k: string) => void store.delete(k),
+    })
+    const { fetchFeed, relayIsOwnServer } = await load('/api/ics', '/api')
+    expect(relayIsOwnServer()).toBe(true)
+    await fetchFeed('https://example.com/a.ics')
+    const init = (fetchMock.mock.calls[0] as unknown as [string, RequestInit])[1]
+    const h = init.headers as Record<string, string>
+    expect(h['X-Unstuck-Device']).toMatch(/^[A-Za-z0-9_-]{8,64}$/)
+  })
+  it('is not made, stored or sent, and no sign-in goes, to a relay on another host', async () => {
+    const fetchMock = vi.fn(async () => new Response('BEGIN:VCALENDAR\nEND:VCALENDAR', { status: 200 }))
+    vi.stubGlobal('fetch', fetchMock)
+    const store = new Map<string, string>()
+    vi.stubGlobal('localStorage', {
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => void store.set(k, v),
+      removeItem: (k: string) => void store.delete(k),
+    })
+    const { fetchFeed, relayIsOwnServer } = await load('https://other.example/ics', '/api')
+    expect(relayIsOwnServer()).toBe(false)
+    await fetchFeed('https://example.com/a.ics')
+    const init = (fetchMock.mock.calls[0] as unknown as [string, RequestInit])[1]
+    const h = init.headers as Record<string, string>
+    expect(h).not.toHaveProperty('Authorization')
+    expect(h).not.toHaveProperty('X-Unstuck-Device')
+    expect(store.has('unstuck:device')).toBe(false)
   })
 })

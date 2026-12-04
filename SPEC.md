@@ -346,3 +346,117 @@ Body line 2, 12px muted, items separated by a middle dot: clock range · length 
 when partial. "Behind the clock" shows as an amber time, plus a small marker.
 The ⋯ menu has exactly today's actions. On laptop it expands inline under the row like the
 planner's `.menu`; under 600px it opens as the existing bottom sheet.
+
+---
+
+# Revision 4 — supporter accounts (no honour system) and automatic Canvas checks
+
+Scheduling rules do not change. Nothing in `src/engine/` changes.
+
+## Product rules
+
+- **Free users never need an account.** No sign-up wall, nothing leaves the device, exactly as
+  before. Everything that plans work stays free.
+- **Supporters have an account.** The honour-system switch ("I've supported Unstuck") is removed
+  everywhere. Supporter status comes only from the server: a signed-in account whose email (or
+  supporter code) has a Ko-fi donation in the last 365 days.
+- **Sign-in is Google only**, and only from Setup > Support this. Google's script is loaded only
+  after the person presses "Sign in" there; free users never load it.
+- **What supporters get** (and nothing a free user has today is taken away):
+  | | Free, no account | Supporter |
+  |---|---|---|
+  | Planning, templates, reminders, backup, file import | yes | yes |
+  | Canvas from a saved link | "Check Canvas now" by hand, 3 a day | checked automatically when the app opens and every hour while it is open (up to 100 a day) |
+  | Themes | Match my device, Light, Dark | plus Dusk, Forest, Paper, High contrast and the check-off sound |
+- A donation of any amount, through Ko-fi, makes the account a supporter for 365 days from the
+  donation date (a later donation moves the date out; dates do not stack).
+- Automatic checks never save anything by themselves. When Canvas has something new or a changed
+  date, one slim banner on the main page says so with a "Review" button that opens the existing
+  review screen. Nothing is saved until the person confirms, as today.
+- Tone and money rules still hold: no pop-ups, no nagging. Hitting the free limit shows one plain
+  inline line in the Import section, never a dialog.
+- Data kept on the server, in total: Google account id, email, a supporter code, account creation
+  date; per donation the Ko-fi transaction id, the email it was credited to and the date (never
+  the amount, name, message or card details); and a per-day request counter keyed by account id, or
+  by a salted hash of the network address plus a random device id, deleted after two days. Plans, tasks and calendar contents
+  are never stored. Deleting the account deletes its rows.
+
+## Server (`server/`, routed by `functions/api/[[path]].ts`, Cloudflare Pages Functions + D1)
+
+All logic lives in `server/` as plain TypeScript using only web-standard APIs (Request, Response,
+fetch, crypto.subtle) so the same code runs in Cloudflare and in the Vite dev middleware.
+`handle(request, env, store): Promise<Response>` routes everything under `/api/`.
+
+`Env`: `GOOGLE_CLIENT_ID`, `SESSION_SECRET`, `KOFI_VERIFICATION_TOKEN`, `ALLOWED_ORIGINS`
+(comma-separated origins allowed to call the API cross-origin), and the D1 binding `DB`.
+`Store` is an interface with a D1 implementation (tables created lazily with
+`CREATE TABLE IF NOT EXISTS`) and an in-memory one for dev and tests.
+
+| Route | Body / auth | Answer |
+|---|---|---|
+| `POST /api/auth/google` | `{ "credential": "<Google ID token>" }` | `200 { token, email, supporterUntil, code }` or `401 { error }` |
+| `GET /api/me` | `Authorization: Bearer <token>` | `200 { email, supporterUntil, code }` or `401` |
+| `DELETE /api/me` | Bearer | `204`; account, its supporter record and counters are gone |
+| `POST /api/kofi` | Ko-fi webhook (form field `data` holding JSON) | `200` always for a valid token (also for repeats); `401` for a wrong token |
+| `POST /api/ics` | `{ "url": "https://…" }`, Bearer optional | `200 text/calendar`, or `400/413/422/502 { error }` as today, or `429 { error: "limit", limit: 3 \| 100, scope: "device" \| "network" \| "account" }` (a free rejection always says `limit: 3`) |
+| `OPTIONS *` | | CORS preflight |
+
+- `supporterUntil` is an ISO date `YYYY-MM-DD` or `null`. `code` looks like `UNSTUCK-7K3M9QXD`
+  (8 chars, no look-alike letters), unique per account, made at account creation.
+- Google ID token: verify RS256 signature against Google's published keys (cached), `aud` equals
+  `GOOGLE_CLIENT_ID`, `iss` is `accounts.google.com` or `https://accounts.google.com`, not
+  expired, `email_verified` true. Account key is `sub`; the stored email is lower-cased.
+- Session token: HMAC-SHA256 over `{ sub, exp }` with `SESSION_SECRET`, 180 days, constant-time
+  compare. No cookies.
+- Ko-fi: compare `verification_token` in constant time. Any paid type counts. Credit goes to the
+  account whose code appears in the message (case-insensitive) if there is one, otherwise to the
+  payload's email, lower-cased. Repeats of the same `kofi_transaction_id` change nothing.
+  A donation can arrive before the account exists; it is matched by email at sign-in.
+- `/api/ics` keeps every safety check it has (https only, no private hosts, manual redirects,
+  2 MB cap, 10 s timeout, never logs the URL or body). New: a daily counter (UTC day).
+  Active supporter with a valid token: 100 a day, keyed by account (`scope: "account"`). Everyone
+  else: if the client sends `X-Unstuck-Device` (8-64 of letters, digits, `-`, `_`; a random id made
+  on the device), 3 a day per device (salted hash of the /64-normalised IP plus the id,
+  `scope: "device"`) and a shared ceiling of 60 a day per network (`scope: "network"`); without the
+  header, 3 a day per network (`scope: "network"`). The counter only increases for requests that pass
+  validation.
+- CORS: answer `Access-Control-Allow-Origin` only for an origin listed in `ALLOWED_ORIGINS`
+  (same-origin calls need nothing). Allow `Authorization, Content-Type, X-Unstuck-Device`. Never
+  `Allow-Credentials`. `Cache-Control: no-store` on every API answer.
+- The production router has no development shortcuts. The Vite dev middleware adds its own
+  `POST /api/dev/login { email }` (dev server only) by calling exported helpers.
+
+## Client
+
+- `src/config.ts`: `API_BASE` (`VITE_API_URL`, else `/api` in dev, else `''`), `RELAY_URL`
+  (`VITE_RELAY_URL`, else `API_BASE + '/ics'`, else `''`), `GOOGLE_CLIENT_ID`
+  (`VITE_GOOGLE_CLIENT_ID`, else `''`), `SUPPORT_URL` (`VITE_SUPPORT_URL`, else `''`).
+  A committed `.env.production` holds the three public values (blank until the server exists).
+  While `API_BASE` is empty the app is exactly the account-free app: no sign-in is shown.
+- `src/lib/account.ts` (contract):
+  ```ts
+  export interface Account { token: string; email: string; supporterUntil: ISODate | null; code: string }
+  export function accountsAvailable(): boolean            // API_BASE !== ''
+  export function isSupporter(a: Account | null, today: ISODate): boolean
+  export function authHeaders(): Record<string, string>   // {} when signed out
+  export const useAccount: UseBoundStore<…{ account: Account | null; busy: boolean; error: string | null;
+    signIn(credential: string): Promise<void>; devSignIn(email: string): Promise<void>;
+    refresh(): Promise<void>; signOut(): void; deleteAccount(): Promise<void> }>
+  ```
+  The session lives in localStorage under `unstuck:account`, never inside `AppState`, so it is
+  never in a backup file. A `401` from the server signs the device out.
+- `settings.supporter` stays in `AppState` only as a cached copy of `isSupporter(...)`, written by
+  the app when the account status changes; no control in the UI sets it. On load without an
+  active supporter account it is set to false, sounds off, and a supporter theme falls back to
+  Light (this also retires anyone who used the old switch).
+- Setup > Support this: (a) no server: the free/supporter explanation and the Donate link if set;
+  (b) signed out: what supporters get, "Sign in with Google", one line on what is stored;
+  (c) signed in, not a supporter: email, "Donate on Ko-fi", "use this email on Ko-fi or paste
+  this code into the Ko-fi message", "I've donated, check again", sign out, delete account;
+  (d) supporter: badge, "Supporter until <date>", sign out, delete account.
+- Canvas: `fetchFeed` sends `authHeaders()` and turns `429` into a typed limit error. The Import
+  section gets "Check Canvas now" for a saved Canvas link (everyone). `src/features/sync/`:
+  for supporters, check saved Canvas links when the app opens (if the last check was over 30
+  minutes ago) and every 60 minutes while the tab is visible; keep "last checked" outside
+  `AppState`; show the banner described above when there is something to review.
+- Privacy page and About text describe all of the above in plain words.

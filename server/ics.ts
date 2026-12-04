@@ -1,22 +1,13 @@
-// Cloudflare Pages Function: POST /api/ics  { "url": "https://..." }
-// Fetches a calendar feed server-side. Never logs the URL or the body.
-
-interface Ctx {
-  request: Request
-}
+// Calendar feed fetching for POST /api/ics. Never logs the URL or the body.
 
 const MAX_BYTES = 2 * 1024 * 1024
 const MAX_REDIRECTS = 3
 const TIMEOUT_MS = 10_000
 
-const fail = (status: number, error: string): Response =>
-  new Response(JSON.stringify({ error }), {
-    status,
-    headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' },
-  })
+export type IcsResult = { ok: true; text: string } | { ok: false; status: number; error: string }
 
 /** Returns a parsed URL if it is an acceptable public https target, else null. */
-function validate(raw: string): URL | null {
+export function validate(raw: string): URL | null {
   let u: URL
   try {
     u = new URL(raw)
@@ -61,22 +52,16 @@ async function readCapped(res: Response): Promise<string | null> {
   return new TextDecoder('utf-8').decode(all)
 }
 
-export const onRequestPost = async (ctx: Ctx): Promise<Response> => {
-  let target: URL | null
-  try {
-    const body = (await ctx.request.json()) as { url?: unknown }
-    target = typeof body?.url === 'string' ? validate(body.url.trim()) : null
-  } catch {
-    target = null
-  }
-  if (!target) return fail(400, 'Bad calendar link.')
+const fail = (status: number, error: string): IcsResult => ({ ok: false, status, error })
 
+/** Fetches an already validated target: manual redirects (each re-validated), 2 MB cap, 10 s timeout. */
+export async function fetchCalendar(target: URL, fetchFn: typeof fetch): Promise<IcsResult> {
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), TIMEOUT_MS)
   try {
     let current: URL = target
     for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
-      const res = await fetch(current.toString(), {
+      const res = await fetchFn(current.toString(), {
         method: 'GET',
         redirect: 'manual',
         signal: controller.signal,
@@ -99,14 +84,7 @@ export const onRequestPost = async (ctx: Ctx): Promise<Response> => {
       const text = await readCapped(res)
       if (text === null) return fail(413, 'Calendar file is too large.')
       if (!text.includes('BEGIN:VCALENDAR')) return fail(422, 'Not a calendar file.')
-      return new Response(text, {
-        status: 200,
-        headers: {
-          'Content-Type': 'text/calendar; charset=utf-8',
-          'Cache-Control': 'no-store',
-          'X-Content-Type-Options': 'nosniff',
-        },
-      })
+      return { ok: true, text }
     }
     return fail(502, 'Calendar unreachable.')
   } catch {

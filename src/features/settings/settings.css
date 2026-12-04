@@ -21,7 +21,13 @@
 .setup-item .u-disc-body { padding: var(--space-1) 0 var(--space-4); }
 .setup-sum { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-3); }
 .setup-title { font-weight: 700; }
-.setup-state { color: var(--text-muted); font-size: var(--fs-sm); font-weight: 400; }
+.setup-state { color: var(--text-muted); font-size: var(--fs-sm); font-weight: 400; min-width: 0; overflow-wrap: anywhere; }
+.setup-state--unset { background: var(--warn-bg); color: var(--warn); border: var(--border-w) solid var(--warn); border-radius: 999px; padding: 0 var(--space-3); font-weight: 600; }
+.setup-start { color: var(--warn); font-size: var(--fs-xs); font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; }
+.setup-item--unset { position: relative; }
+.setup-item--unset::before { content: ''; position: absolute; left: calc(-1 * var(--space-4)); top: 0; bottom: 0; width: 3px; background: var(--warn); }
+.setup-group { display: flex; flex-direction: column; gap: var(--space-1); }
+.setup-group .u-section-head { margin-top: var(--space-2); }
 
 /* Privacy page */
 .set-prose { padding: var(--space-4) 0; border-top: var(--border-w) solid var(--border); }
@@ -33,3 +39,22 @@
 .set-back { display: inline-flex; align-items: center; min-height: var(--tap); font-weight: 600; }
 .setup a.set-back { font-weight: 400; }
 .setup-body { display: flex; flex-direction: column; gap: var(--space-3); }
+
+/* Support card */
+.set-compare { width: 100%; border-collapse: collapse; font-size: var(--fs-sm); }
+.set-compare th, .set-compare td { text-align: left; vertical-align: top; padding: var(--space-2) var(--space-2) var(--space-2) 0; border-top: var(--border-w) solid var(--border); font-weight: 400; }
+.set-compare thead th { border-top: 0; font-weight: 700; }
+.set-compare tbody th { font-weight: 600; }
+@media (max-width: 599px) {
+  .set-compare thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .set-compare, .set-compare tbody, .set-compare tr, .set-compare th, .set-compare td { display: block; }
+  .set-compare tr { border-top: var(--border-w) solid var(--border); padding: var(--space-2) 0; }
+  .set-compare th, .set-compare td { border-top: 0; padding: var(--space-1) 0; }
+  .set-compare td::before { content: attr(data-label) ': '; font-weight: 600; }
+}
+.set-form { display: flex; flex-direction: column; gap: var(--space-2); }
+.set-google { min-height: 44px; }
+.set-code { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
+.set-code code { font-size: var(--fs-md, 1rem); font-weight: 700; letter-spacing: 0.04em; overflow-wrap: anywhere; }
+.set-confirm { border: var(--border-w) solid var(--control-border); border-radius: var(--radius-sm); padding: var(--space-3) var(--space-4); display: flex; flex-direction: column; gap: var(--space-3); }
+.set-lock { font-size: var(--fs-sm); }

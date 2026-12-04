@@ -1,0 +1,18 @@
+/* Canvas banner: one quiet info line. Tokens only. */
+.sync-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+  margin: 0 0 var(--space-3);
+  padding: var(--space-2) var(--space-3) var(--space-2) var(--space-4);
+  border-radius: var(--radius-sm);
+  border: var(--border-w) solid color-mix(in srgb, var(--info) 35%, transparent);
+  background: var(--info-bg);
+  color: var(--text);
+}
+.sync-text { flex: 1 1 14rem; min-width: 0; margin: 0; font-size: var(--fs-base); display: flex; align-items: center; gap: var(--space-2); }
+.sync-icon { width: 14px; height: 14px; flex: none; color: var(--info); }
+.sync-actions { display: flex; align-items: center; gap: var(--space-2); }
+.sync-banner .u-btn { min-height: var(--tap); }

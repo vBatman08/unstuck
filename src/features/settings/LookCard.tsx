@@ -1,55 +1,46 @@
-import { useState } from 'react'
+import { accountsAvailable } from '../../lib/account'
 import { useStore } from '../../store'
 import { Badge, Chip, Stack, Text, Toggle, THEMES } from '../../ui'
 
 export function LookCard() {
   const settings = useStore((s) => s.state.settings)
   const act = useStore((s) => s.act)
-  const [explain, setExplain] = useState(false)
   const locked = !settings.supporter
   return (
     <Stack gap={3}>
-        <fieldset className="set-fieldset">
-          <legend>Theme</legend>
-          <div className="set-chips">
-            {THEMES.map((t) => {
-              const needsSupport = t.supporter && locked
-              return (
-                <Chip
-                  key={t.id}
-                  selected={settings.theme === t.id}
-                  onClick={() => {
-                    if (needsSupport) setExplain(true)
-                    else {
-                      setExplain(false)
-                      act.updateSettings({ theme: t.id })
-                    }
-                  }}
-                >
-                  {t.name}
-                  {needsSupport ? <Badge>Supporter</Badge> : null}
-                </Chip>
-              )
-            })}
-          </div>
-        </fieldset>
-        {explain && locked ? (
-          <Stack gap={3}>
-            <Text variant="small">
-              Supporter themes are a thank-you for people who chip in. They only change colours, nothing is locked behind them. If you've supported Unstuck, turn this on:
-            </Text>
-            <Toggle label="I've supported Unstuck" checked={settings.supporter} onChange={(supporter) => act.updateSettings({ supporter })} />
-          </Stack>
-        ) : null}
-        <Toggle
-          label="Check-off sound"
-          hint="A soft chime when you check something off. A thank-you for supporters."
-          checked={settings.sounds && settings.supporter}
-          onChange={(sounds) => {
-            if (locked) setExplain(true)
-            else act.updateSettings({ sounds })
-          }}
-        />
+      <fieldset className="set-fieldset">
+        <legend>Theme</legend>
+        <div className="set-chips">
+          {THEMES.map((t) => {
+            const needsSupport = t.supporter && locked
+            return (
+              <Chip
+                key={t.id}
+                selected={settings.theme === t.id}
+                aria-disabled={needsSupport || undefined}
+                onClick={() => {
+                  if (!needsSupport) act.updateSettings({ theme: t.id })
+                }}
+              >
+                {t.name}
+                {needsSupport ? <Badge>Supporter</Badge> : null}
+              </Chip>
+            )
+          })}
+        </div>
+      </fieldset>
+      <Toggle
+        label="Check-off sound"
+        hint={locked ? 'Supporter only. A soft chime when you check something off.' : 'A soft chime when you check something off.'}
+        checked={settings.sounds && settings.supporter}
+        disabled={locked}
+        onChange={(sounds) => act.updateSettings({ sounds })}
+      />
+      {locked && accountsAvailable() ? (
+        <Text variant="small" muted className="set-lock">
+          Supporter theme or sound? They unlock when you become a supporter: <a href="#/setup?s=support">Support this</a>
+        </Text>
+      ) : null}
     </Stack>
   )
 }

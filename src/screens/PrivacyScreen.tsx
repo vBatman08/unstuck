@@ -1,26 +1,51 @@
 // Route /privacy. Plain-English, short. Draft: not legally reviewed.
 import { CONTACT_EMAIL } from '../config'
-import { relayAvailable } from '../lib/fetchFeed'
+import { relayAvailable, relayIsOwnServer } from '../lib/fetchFeed'
+import { accountsAvailable } from '../lib/account'
 import '../features/settings/settings.css'
 import { Card, Text } from '../ui'
 
 const SECTIONS: { title: string; body: string[]; list?: boolean }[] = [
   {
-    title: 'What we store',
+    title: 'If you just use it',
     body: [
-      'Everything you enter stays in your browser on this device: classes, tasks, study times and settings.',
-      'There is no account. We do not ask for your name or your email.',
+      relayAvailable()
+        ? "Everything you enter stays in your browser on this device: classes, tasks, study times and settings. You don't need an account. The only thing our server keeps about a free user is the daily count of calendar link checks described below."
+        : 'Everything you enter stays in your browser on this device: classes, tasks, study times and settings. No account. Nothing about you is stored off your device.',
+      'Calendar files you upload are read here and never sent anywhere.',
     ],
   },
   {
-    title: 'What leaves your device',
-    body: relayAvailable()
-      ? [
-          'Only a calendar link you choose to paste. It goes through a relay so your browser can read the calendar. The relay does not store or log it.',
-          'Nothing else leaves your device. If you upload an .ics file instead, nothing is sent anywhere.',
-        ]
-      : ['Nothing. Your data stays on this device, and calendar files you upload are read here and never sent anywhere.'],
+    title: 'Calendar links',
+    body: !relayAvailable()
+      ? ['Calendar links are turned off in this version. Upload the .ics file instead.']
+      : relayIsOwnServer()
+        ? [
+            accountsAvailable()
+              ? 'When you check a calendar link (by pasting it or pressing Check Canvas now, and automatically for supporters), the link goes through our server, which fetches the file and passes it back to you. We do not store or log the link or the calendar.'
+              : 'When you check a calendar link, the link goes through our server, which fetches the file and passes it back to you. We do not store or log the link or the calendar.',
+            ...(accountsAvailable()
+              ? [
+                  'To keep the free limit fair, we count checks per day using a random id made on your device and a scrambled form of your network address (for supporters, the account). Those counts are deleted after two days. Erase everything removes that random id from your device.',
+                ]
+              : []),
+          ]
+        : ['When you check a calendar link, it goes through a relay that fetches the file and passes it back to you. The link and the calendar are not stored by Unstuck.'],
   },
+  ...(accountsAvailable()
+    ? [
+        {
+          title: 'If you become a supporter',
+          body: [
+            'Supporters have an account. We keep your Google account id, your email, a supporter code and the date you signed up.',
+            'When you donate, Ko-fi sends us your email, name, amount, message and a transaction id. We keep only the transaction id, the email and the date. We read the message only to look for your supporter code, then drop it with the name and amount. We never see card details.',
+            'If you donate on Ko-fi without signing in, we still keep that transaction id, email and date so the donation counts if you sign in later.',
+            "Google's sign-in script loads only when you press Sign in. The server runs on Cloudflare.",
+            'Delete account (Setup > Support this) deletes your account, the donations credited to it and its daily counts.',
+          ],
+        },
+      ]
+    : []),
   {
     title: 'What we never do',
     list: true,
@@ -29,16 +54,22 @@ const SECTIONS: { title: string; body: string[]; list?: boolean }[] = [
   {
     title: 'Your controls',
     body: [
-      'Under History & backup you can download a backup of everything, restore from one, or erase everything. Erasing removes all of it from this browser.',
+      'Under History & backup you can download a backup of everything, restore from one, or erase everything. ' +
+        'Erasing removes your plan from this browser' +
+        (relayIsOwnServer() ? ' and the random id used for calendar link checks' : '') +
+        '.' +
+        (accountsAvailable()
+          ? ' It also signs you out here. It does not delete a supporter account: that is the Delete account button in Support this. Your sign-in is never in a backup.'
+          : ''),
     ],
   },
   {
     title: 'For parents and under-13s',
-    body: ['No personal information is collected at all, so there is nothing to give consent for or to delete on our side.'],
-  },
-  {
-    title: 'When sync arrives',
-    body: ['A way to sync between devices may come later. It would be optional, and this page will be updated before it exists.'],
+    body: [
+      relayAvailable()
+        ? 'Using Unstuck needs no name, email or account. If you check a calendar link, we keep only a scrambled daily count for two days. Accounts are for supporters only, and Google sign-in has its own age rules.'
+        : 'Using Unstuck collects no personal information. Accounts are for supporters only, and Google sign-in has its own age rules.',
+    ],
   },
 ]
 

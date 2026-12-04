@@ -1,9 +1,11 @@
 // App shell: one centred page, no tab bar or rail. Routes pick a view of MainPage, the Setup page or Privacy.
 // First run shows Onboarding; afterwards Setup is one button in the header.
 import { useEffect, useRef } from 'react'
+import { accountsAvailable, isSupporter, useAccount } from './lib/account'
 import { useRoute, viewForRoute } from './lib/router'
-import { useStore } from './store'
-import { ToastHost, applyTheme } from './ui'
+import { useNow, useStore } from './store'
+import { dateOf } from './engine/time'
+import { THEMES, ToastHost, applyTheme } from './ui'
 import { loadDemoFromUrl } from './features/demo/loadFromUrl'
 import { Onboarding } from './features/onboarding/Onboarding'
 import { ReminderScheduler } from './features/reminders/ReminderScheduler'
@@ -37,6 +39,28 @@ export default function App() {
     }
     if (!seen && useStore.getState().state.settings.theme === 'auto') act.updateSettings({ theme: 'light' })
   }, [act])
+
+  // On start, quietly check the saved session once (network trouble never signs anyone out).
+  useEffect(() => {
+    if (accountsAvailable() && useAccount.getState().account) void useAccount.getState().refresh()
+  }, [])
+
+  // settings.supporter is only a cached copy of the account's status. With no account this also
+  // retires anyone who used the old honour-system switch.
+  const account = useAccount((s) => s.account)
+  const today = dateOf(useNow())
+  const cachedSupporter = useStore((s) => s.state.settings.supporter)
+  useEffect(() => {
+    const now = isSupporter(account, today)
+    if (now === cachedSupporter) return
+    if (now) {
+      act.updateSettings({ supporter: true })
+      return
+    }
+    const themeId = useStore.getState().state.settings.theme
+    const lockedTheme = THEMES.find((t) => t.id === themeId)?.supporter
+    act.updateSettings({ supporter: false, sounds: false, ...(lockedTheme ? { theme: 'light' } : {}) })
+  }, [account, today, cachedSupporter, act])
 
   useEffect(() => {
     applyTheme(theme)

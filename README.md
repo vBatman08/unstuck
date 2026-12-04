@@ -5,8 +5,9 @@ re-plans around the time you actually have, and is blunt about the numbers witho
 unkind about the person.
 
 - **No AI.** Every plan comes from fixed rules, so the same inputs always give the same plan.
-- **No account, no ads, no tracking.** Everything stays in your browser.
-- **Free, with nothing locked.** Donations only.
+- **No account needed, no ads, no tracking.** Everything stays in your browser.
+- **Free.** Everything that plans your work is free. Supporters (a Ko-fi donation, with a Google sign-in so it
+  counts) get automatic Canvas checks, extra themes and the check-off sound.
 
 "Unstuck" is a working name.
 
@@ -17,7 +18,8 @@ unkind about the person.
 - Unfinished work rolls forward and counts toward "Pushed"; slack and countdowns to each deadline
 - Warnings that always come with a one-tap fix
 - Templates (finals week, essay, vocab, cumulative math final and more)
-- Canvas import as assignments, with a review screen before anything is saved
+- Canvas import as assignments, with a review screen before anything is saved; "Check Canvas now" for a
+  saved link (3 a day), checked automatically for supporters
 - Bulk due-date changes ("due before 9am counts as the night before")
 - Busy times from a Google, Apple or Outlook calendar file
 - Installable on a phone, works offline, backup and restore
@@ -45,10 +47,12 @@ Pushing to `main` builds and publishes the site to GitHub Pages
 (`.github/workflows/deploy.yml`). One-time setup: on github.com open the repository's
 **Settings > Pages** and set **Source** to **GitHub Actions**.
 
-GitHub Pages serves files only, so pasting a calendar *link* is turned off there and the app
-asks for the `.ics` file instead (nothing leaves the device). The link option needs the small
-relay in `functions/api/ics.ts`, which runs on Cloudflare Pages: connect this repository there
-and build with `VITE_RELAY_URL=/api/ics`.
+GitHub Pages serves the site and nothing else. A small Cloudflare server (`server/`, routed by
+`functions/api/[[path]].ts`) handles supporter accounts and calendar link checks. Until it exists
+the app is exactly the account-free app: no sign-in, and calendar links are replaced by `.ics`
+file upload. Setup is in `docs/server-setup.md`. Once the server is up, put its address, the public
+Google client id and the Ko-fi link in `.env.production` (`VITE_API_URL`, `VITE_GOOGLE_CLIENT_ID`,
+`VITE_SUPPORT_URL`; all public, no secrets).
 
 ## How it is put together
 

@@ -125,7 +125,7 @@ export interface Settings {
   reminders: { blockStart: boolean; fallingBehind: boolean }
   earlyDueRule: EarlyDueRule
   theme: string
-  /** Honour-system thank-you perks. Unlocks nothing functional. */
+  /** Cached copy of the signed-in account's supporter status (SPEC Revision 4). Written by the app, never by a switch. */
   supporter: boolean
   sounds: boolean
   /** The single post-milestone donation ask has been shown (it is shown at most once, ever). */

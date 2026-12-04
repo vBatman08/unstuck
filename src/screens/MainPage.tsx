@@ -4,6 +4,8 @@ import { HistoryView } from '../features/history/HistoryView'
 import { AppHeader } from '../features/header/AppHeader'
 import { ScheduleView } from '../features/schedule/ScheduleView'
 import { TasksView } from '../features/tasks/TasksView'
+import { CanvasBanner } from '../features/sync/CanvasBanner'
+import { useCanvasAutoCheck } from '../features/sync/useCanvasAutoCheck'
 import { Tabs } from '../ui'
 
 const ITEMS = [
@@ -14,12 +16,14 @@ const ITEMS = [
 
 function MainPage() {
   const view = viewForRoute(useRoute())
+  useCanvasAutoCheck()
   return (
     <>
       <AppHeader />
       <div className="hdr-views">
         <Tabs ariaLabel="Views" current={view} items={ITEMS} />
       </div>
+      <CanvasBanner />
       {view === 'tasks' ? <TasksView /> : view === 'history' ? <HistoryView /> : <ScheduleView />}
     </>
   )

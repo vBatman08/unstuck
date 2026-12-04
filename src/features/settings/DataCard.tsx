@@ -1,5 +1,8 @@
 import { useState } from 'react'
 import { Download, Trash2, Upload } from 'lucide-react'
+import { forgetDeviceId } from '../../lib/fetchFeed'
+import { useAccount } from '../../lib/account'
+import { useSync } from '../sync/syncStore'
 import { downloadBackup, parseBackup } from '../../lib/backup'
 import { useNow, useStore } from '../../store'
 import type { AppState } from '../../types'
@@ -88,11 +91,15 @@ export function DataCard() {
         onConfirm={() => {
           const prev = state
           act.resetAll()
+          // Also forget what this device kept for calendar link checks and sign out here. A supporter account on the server stays.
+          forgetDeviceId()
+          useSync.getState().forget()
+          useAccount.getState().signOut()
           setErase(false)
           undoTo(prev, 'Everything erased')
         }}
       >
-        This removes all your classes, tasks, study times, calendars and history from this browser. It cannot be recovered afterwards unless you have a backup.
+        This removes all your classes, tasks, study times, calendars and history from this browser. It also signs you out on this device and forgets the random id used for calendar link checks. It does not delete a supporter account. It cannot be recovered afterwards unless you have a backup.
         <div className="set-gap">
           <Button variant="secondary" icon={<Download aria-hidden="true" />} onClick={backup}>
             Download a backup first

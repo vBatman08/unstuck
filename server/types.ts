@@ -1,0 +1,72 @@
+// Shared types for the API. Web-standard APIs only, so the same code runs in Cloudflare and in Node.
+
+/** The small part of Cloudflare's D1 API that the store uses (so no extra type package is needed). */
+export interface D1Result {
+  results?: unknown[]
+  meta?: { changes?: number }
+}
+export interface D1Statement {
+  bind(...values: unknown[]): D1Statement
+  first<T = Record<string, unknown>>(): Promise<T | null>
+  run(): Promise<D1Result>
+}
+export interface D1Database {
+  prepare(query: string): D1Statement
+  batch(statements: D1Statement[]): Promise<D1Result[]>
+}
+
+export interface Env {
+  GOOGLE_CLIENT_ID?: string
+  SESSION_SECRET?: string
+  KOFI_VERIFICATION_TOKEN?: string
+  /** Comma-separated origins allowed to call the API cross-origin. */
+  ALLOWED_ORIGINS?: string
+  DB?: D1Database
+}
+
+export interface Account {
+  sub: string
+  email: string
+  code: string
+  /** YYYY-MM-DD */
+  created: string
+}
+
+export interface Store {
+  getAccount(sub: string): Promise<Account | null>
+  getAccountByCode(code: string): Promise<Account | null>
+  createAccount(account: Account): Promise<void>
+  /** Changes the account email and moves its donations to the new address in one step. */
+  setEmail(sub: string, email: string): Promise<void>
+  /** Removes the account, donations credited to its email, and its counters. */
+  deleteAccount(sub: string): Promise<void>
+  /** Returns false if this transaction id was already recorded. */
+  addDonation(txid: string, email: string, date: string): Promise<boolean>
+  /** Latest donation date (YYYY-MM-DD) credited to this email, or null. */
+  lastDonation(email: string): Promise<string | null>
+  getCount(key: string, day: string): Promise<number>
+  /** Atomically adds one and returns the new count for this key and day. */
+  incrementAndGet(key: string, day: string): Promise<number>
+  /** Deletes counter rows for days before `day`. */
+  purgeCountersBefore(day: string): Promise<void>
+}
+
+export interface GoogleKeys {
+  keys: Array<JsonWebKey & { kid?: string }>
+  maxAgeSeconds: number
+}
+
+export interface Deps {
+  /** Milliseconds since the epoch. */
+  now: () => number
+  randomBytes: (n: number) => Uint8Array
+  fetchKeys: () => Promise<GoogleKeys>
+  fetch: typeof fetch
+}
+
+export interface SessionInfo {
+  token: string
+  email: string
+  supporterUntil: string | null
+  code: string
+}

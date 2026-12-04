@@ -1,15 +1,19 @@
 // Section A: assignments from Canvas.
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { RefreshCw } from 'lucide-react'
 import { canvasCandidates, parseIcs } from '../../engine/ics'
 import { dateOf, fmtDue, newId } from '../../engine/time'
-import { fetchFeed, relayAvailable } from '../../lib/fetchFeed'
+import { FeedLimitError, type LimitScope, relayAvailable } from '../../lib/fetchFeed'
 import { navigate } from '../../lib/router'
 import { useNow, useStore } from '../../store'
-import type { EarlyDueRule } from '../../types'
+import { checkCanvasFeed } from '../sync/check'
+import { relativeTime } from '../sync/schedule'
+import { useSync } from '../sync/syncStore'
+import type { CalendarFeed, EarlyDueRule, ImportCandidate } from '../../types'
 import { Button, Stack, Text, useToast } from '../../ui'
 import { FeedSource } from './FeedSource'
 import { FileButton } from './FileButton'
+import { LimitNote } from './LimitNote'
 import { ImportReview, initialMapping } from './ImportReview'
 import { applyRule, planCourses, toCandidates, toRows } from './reviewState'
 import type { ReviewRow } from './reviewState'
@@ -23,6 +27,12 @@ interface Review {
   rule: EarlyDueRule
 }
 
+/** "3 hours ago" from this device's last check, else from the last import, else "never". */
+function lastChecked(checkedAt: number | undefined, lastImported: string | undefined): string {
+  const at = checkedAt ?? (lastImported ? new Date(lastImported).getTime() : NaN)
+  return Number.isFinite(at) ? relativeTime(at, Date.now()) : 'never'
+}
+
 export function CanvasImport() {
   const now = useNow()
   const state = useStore((s) => s.state)
@@ -31,31 +41,62 @@ export function CanvasImport() {
   const [review, setReview] = useState<Review | null>(null)
   const [error, setError] = useState('')
   const [checking, setChecking] = useState(false)
+  const [limited, setLimited] = useState<LimitScope | null>(null)
+  const [note, setNote] = useState('')
   const feed = state.feeds.find((f) => f.kind === 'canvas')
+  const checkedAt = useSync((s) => (feed ? s.lastChecked[feed.id] : undefined))
+  const checkingNow = useSync((s) => s.checking)
+  const reviewRequested = useSync((s) => s.reviewRequested)
+  const pending = useSync((s) => s.pending)
 
-  const open = (text: string, url?: string) => {
-    const events = parseIcs(text)
+  const openCandidates = (candidates: ImportCandidate[], url?: string) => {
     const rule = state.settings.earlyDueRule
-    const rows = applyRule(toRows(canvasCandidates(events, state, now)), rule)
+    const rows = applyRule(toRows(candidates), rule)
     if (rows.length === 0) {
       setError('No assignments found in that file. Check that it is your Canvas calendar feed, and that it has assignments with due dates.')
       return
     }
     setError('')
+    setNote('')
+    setLimited(null)
     setReview({ rows, url, rule, mapping: initialMapping(rows, state.courses) })
   }
+
+  const open = (text: string, url?: string) => openCandidates(canvasCandidates(parseIcs(text), state, now), url)
+
+  // The main page banner's "Review" lands here: open the review with what the last check found.
+  useEffect(() => {
+    if (!reviewRequested) return
+    useSync.getState().clearReviewRequest()
+    if (pending && feed?.url) openCandidates(pending.candidates, feed.url)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [reviewRequested])
 
   const recheck = async () => {
     if (!feed?.url) return
     setError('')
+    setNote('')
+    setLimited(null)
     setChecking(true)
     try {
-      open(await fetchFeed(feed.url), feed.url)
+      const r = await checkCanvasFeed(feed, { setBanner: false })
+      if (r.kind === 'review') openCandidates(r.candidates, feed.url)
+      else if (r.kind === 'nothing') setNote('Nothing new in Canvas.')
+      else if (r.kind === 'empty') {
+        setError('No assignments found in that file. Check that it is your Canvas calendar feed, and that it has assignments with due dates.')
+      }
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Couldn't reach the feed. Upload the file instead.")
+      if (e instanceof FeedLimitError) setLimited(e.scope)
+      else setError(e instanceof Error ? e.message : "Couldn't reach the feed. Upload the file instead.")
     } finally {
       setChecking(false)
     }
+  }
+
+  const removeFeed = (saved: CalendarFeed) => {
+    act.removeFeed({ id: saved.id })
+    useSync.getState().setPending(null)
+    toast.show('Saved link removed', { action: { label: 'Undo', onClick: () => act.addFeed(saved) } })
   }
 
   const confirm = () => {
@@ -73,6 +114,7 @@ export function CanvasImport() {
     const msg = parts.join(', ')
     toast.show(msg ? msg.charAt(0).toUpperCase() + msg.slice(1) : 'Import saved')
     setReview(null)
+    useSync.getState().setPending(null)
     navigate('/tasks')
   }
 
@@ -105,51 +147,56 @@ export function CanvasImport() {
         </>
       ) : (
         <>
-          {feed?.url ? (
+          {feed?.url && RELAY ? (
+            <div className="imp-checkline">
+              <Text>
+                <strong>{feed.label}</strong>
+                {' · last checked '}
+                {lastChecked(checkedAt, feed.lastImported)}
+              </Text>
+              <div className="imp-actions">
+                <Button icon={<RefreshCw aria-hidden="true" />} disabled={checking || checkingNow} onClick={() => void recheck()}>
+                  {checking ? 'Checking...' : 'Check Canvas now'}
+                </Button>
+                <Button variant="ghost" onClick={() => removeFeed(feed)}>
+                  Remove saved link
+                </Button>
+              </div>
+            </div>
+          ) : feed?.url ? (
             <div className="imp-saved">
               <Text strong>Saved Canvas link</Text>
               <Text variant="small" muted>
                 {feed.lastImported ? `Last checked ${fmtDue(feed.lastImported)}.` : 'Not checked yet.'} The link stays on this device.
               </Text>
               <div className="imp-actions">
-                {RELAY ? (
-                  <Button icon={<RefreshCw aria-hidden="true" />} disabled={checking} onClick={() => void recheck()}>
-                    {checking ? 'Checking...' : 'Check for new assignments'}
-                  </Button>
-                ) : (
-                  <>
-                    <a className="u-btn u-btn--secondary" href={feed.url.replace(/^webcal:/i, 'https:')} target="_blank" rel="noopener noreferrer">
-                      Open the saved link
-                    </a>
-                    <FileButton
-                      label="Upload a fresh .ics file"
-                      accept=".ics,text/calendar,text/plain"
-                      variant="primary"
-                      onText={(t) => {
-                        setError('')
-                        open(t, feed.url)
-                      }}
-                      onError={setError}
-                    />
-                  </>
-                )}
-                <Button
-                  variant="ghost"
-                  onClick={() => {
-                    const saved = feed
-                    act.removeFeed({ id: saved.id })
-                    toast.show('Saved link removed', { action: { label: 'Undo', onClick: () => act.addFeed(saved) } })
+                <a className="u-btn u-btn--secondary" href={feed.url.replace(/^webcal:/i, 'https:')} target="_blank" rel="noopener noreferrer">
+                  Open the saved link
+                </a>
+                <FileButton
+                  label="Upload a fresh .ics file"
+                  accept=".ics,text/calendar,text/plain"
+                  variant="primary"
+                  onText={(t) => {
+                    setError('')
+                    open(t, feed.url)
                   }}
-                >
+                  onError={setError}
+                />
+                <Button variant="ghost" onClick={() => removeFeed(feed)}>
                   Remove saved link
                 </Button>
               </div>
-              {RELAY ? null : (
-                <Text variant="small" muted>
-                  Open the saved link. It downloads a new file ending in .ics. Upload that file here.
-                </Text>
-              )}
+              <Text variant="small" muted>
+                Open the saved link. It downloads a new file ending in .ics. Upload that file here.
+              </Text>
             </div>
+          ) : null}
+          {limited ? <LimitNote scope={limited} /> : null}
+          {note ? (
+            <p className="imp-note" role="status">
+              {note}
+            </p>
           ) : null}
           {error ? (
             <p className="imp-error" role="alert">

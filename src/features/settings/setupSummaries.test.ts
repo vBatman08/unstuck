@@ -1,0 +1,42 @@
+import { describe, expect, it } from 'vitest'
+import { dueRuleSummary, fmtLongDate, importSummary, supportSummary } from './setupSummaries'
+
+describe('dueRuleSummary', () => {
+  it('says what the rule does when on', () => {
+    expect(dueRuleSummary({ enabled: true, cutoff: '09:00', moveTo: '21:00' })).toBe('due before 9:00am counts as 9:00pm the night before')
+  })
+  it('says what happens when off', () => {
+    expect(dueRuleSummary({ enabled: false, cutoff: '09:00', moveTo: '21:00' })).toBe('off · early-morning deadlines stay as they are')
+  })
+})
+
+describe('importSummary', () => {
+  it('is unset with nothing', () => {
+    expect(importSummary(0, 0, 0)).toEqual({ set: false, unused: false, text: 'nothing imported yet' })
+  })
+  it('joins non-zero parts with singular/plural', () => {
+    expect(importSummary(1, 12, 1).text).toBe('12 Canvas assignments · 1 busy time')
+    expect(importSummary(1, 1, 0).text).toBe('1 Canvas assignment')
+  })
+  it('falls back to saved links', () => {
+    expect(importSummary(2, 0, 0)).toEqual({ set: true, unused: false, text: '2 saved links' })
+  })
+})
+
+describe('importSummary with tasks added by hand', () => {
+  it('is "not used", not unset, when tasks exist but nothing was imported', () => {
+    expect(importSummary(0, 0, 0, 4)).toEqual({ set: false, unused: true, text: 'not used' })
+  })
+  it('imports still win over hand-added tasks', () => {
+    expect(importSummary(0, 3, 0, 5).set).toBe(true)
+  })
+})
+
+describe('supportSummary', () => {
+  it('covers the three states', () => {
+    expect(supportSummary('2027-12-03', true, true)).toBe('Supporter until Dec 3, 2027')
+    expect(supportSummary(null, true, false)).toBe('signed in')
+    expect(supportSummary(null, false, false)).toBe('optional')
+    expect(fmtLongDate('2027-01-15')).toBe('Jan 15, 2027')
+  })
+})

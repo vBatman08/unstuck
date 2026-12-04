@@ -1,6 +1,6 @@
 // Theme registry and the function that applies a theme to <html>.
 // Usage: THEMES.filter(t => !t.supporter) are the free ones; applyTheme(id) sets data-theme.
-// Supporter themes are honour-system and cosmetic: nothing is ever blocked here.
+// Supporter themes are cosmetic and only offered to supporter accounts (the Look card gates them).
 export interface ThemeInfo {
   id: string
   name: string

@@ -4,9 +4,10 @@
 import { useState } from 'react'
 import type { ReactNode } from 'react'
 import { Upload } from 'lucide-react'
-import { fetchFeed, relayAvailable } from '../../lib/fetchFeed'
+import { FeedLimitError, type LimitScope, fetchFeed, relayAvailable } from '../../lib/fetchFeed'
 import { Button, Disclosure, Stack, TextArea, TextInput } from '../../ui'
 import { FileButton } from './FileButton'
+import { LimitNote } from './LimitNote'
 
 export interface FeedSourceProps {
   /** The one line of text shown above the controls, e.g. "Assignments from Canvas: upload your calendar file." */
@@ -26,15 +27,18 @@ export function FeedSource({ line, linkLabel, fetchLabel, steps, onLoaded }: Fee
   const [pasted, setPasted] = useState('')
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
+  const [limited, setLimited] = useState<LimitScope | null>(null)
 
   const getLink = async () => {
     setError('')
+    setLimited(null)
     setLoading(true)
     try {
       const text = await fetchFeed(url)
       onLoaded(text, url.trim())
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Couldn't load that link. Upload the file instead.")
+      if (e instanceof FeedLimitError) setLimited(e.scope)
+      else setError(e instanceof Error ? e.message : "Couldn't load that link. Upload the file instead.")
     } finally {
       setLoading(false)
     }
@@ -71,6 +75,7 @@ export function FeedSource({ line, linkLabel, fetchLabel, steps, onLoaded }: Fee
           onError={setError}
         />
       </div>
+      {limited ? <LimitNote scope={limited} /> : null}
       {error ? (
         <p className="imp-error" role="alert">
           {error}

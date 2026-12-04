@@ -8,14 +8,17 @@ import { WeeklyBlocksEditor } from '../features/blocks/WeeklyBlocksEditor'
 import { CourseManager } from '../features/courses/CourseManager'
 import { AboutCard, APP_VERSION } from '../features/settings/AboutCard'
 import { DueRuleCard } from '../features/settings/DueRuleCard'
+import { dueRuleSummary, importSummary, supportSummary } from '../features/settings/setupSummaries'
 import { LookCard } from '../features/settings/LookCard'
 import { RemindersCard } from '../features/settings/RemindersCard'
 import { SupportCard } from '../features/settings/SupportCard'
 import '../features/import/import.css'
 import '../features/settings/settings.css'
+import { isSupporter, useAccount } from '../lib/account'
+import { dateOf, nowLocal } from '../engine/time'
 import { navigate, useRoute, useRouteQuery } from '../lib/router'
 import { useStore } from '../store'
-import { Button, Card, Disclosure, THEMES, Text } from '../ui'
+import { Button, Card, Disclosure, SectionHeader, THEMES, Text } from '../ui'
 
 type SectionId = 'blocks' | 'classes' | 'import' | 'reminders' | 'duerule' | 'look' | 'support' | 'about'
 const IDS: SectionId[] = ['blocks', 'classes', 'import', 'reminders', 'duerule', 'look', 'support', 'about']
@@ -30,14 +33,30 @@ function wanted(route: string, s: string | null): SectionId | null {
   return route === 'import' ? 'import' : null
 }
 
-function Summary({ title, state }: { title: string; state: string }) {
+function Summary({ title, state, unset, first }: { title: string; state: string; unset?: boolean; first?: boolean }) {
   return (
     <span className="setup-sum">
       <span className="setup-title">{title}</span>
-      <span className="setup-state">{state}</span>
+      {unset ? (
+        <>
+          <span className="u-sr-only">, </span>
+          {first ? <span className="setup-start" aria-hidden="true">Start here</span> : null}
+          <span className="setup-state setup-state--unset">{state}</span>
+          {first ? <span className="u-sr-only">, start here</span> : null}
+        </>
+      ) : (
+        <span className="setup-state">{state}</span>
+      )}
     </span>
   )
 }
+
+interface Section { id: SectionId; title: string; state: string; body: ReactNode; unset?: boolean }
+const GROUPS: { title: string; hint?: string; ids: SectionId[] }[] = [
+  { title: 'Core', hint: 'These make the plan work', ids: ['blocks', 'classes', 'import'] },
+  { title: 'Preferences', ids: ['reminders', 'duerule'] },
+  { title: 'Extras', ids: ['look', 'support', 'about'] },
+]
 
 export default function SetupPage() {
   const route: string = useRoute()
@@ -52,16 +71,23 @@ export default function SetupPage() {
   const weekly = useStore((s) => s.state.weeklyBlocks)
   const courses = useStore((s) => s.state.courses)
   const feeds = useStore((s) => s.state.feeds)
+  const tasks = useStore((s) => s.state.tasks)
+  const busy = useStore((s) => s.state.busy)
 
   const themeName = THEMES.find((t) => t.id === settings.theme)?.name ?? 'Light'
   const remindersOn = settings.reminders.blockStart || settings.reminders.fallingBehind
   const n = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`
 
-  const sections: { id: SectionId; title: string; state: string; body: ReactNode }[] = [
+  const imp = importSummary(feeds.length, tasks.filter((t) => t.source.type === 'canvas').length, busy.length, tasks.length)
+  const account = useAccount((s) => s.account)
+  const supporterNow = isSupporter(account, dateOf(nowLocal()))
+
+  const sections: Section[] = [
     {
       id: 'blocks',
       title: 'Study times',
       state: weekly.length > 0 ? n(weekly.length, 'block', 'blocks') + ' a week' : 'none yet',
+      unset: weekly.length === 0,
       body: (
         <div className="setup-body">
           <Text variant="small" muted>
@@ -71,17 +97,18 @@ export default function SetupPage() {
         </div>
       ),
     },
-    { id: 'classes', title: 'Classes', state: courses.length > 0 ? n(courses.length, 'class', 'classes') : 'none yet', body: <CourseManager /> },
+    { id: 'classes', title: 'Classes', state: courses.length > 0 ? n(courses.length, 'class', 'classes') : 'none yet', unset: courses.length === 0, body: <CourseManager /> },
     {
       id: 'import',
       title: 'Import',
-      state: feeds.length > 0 ? `${n(feeds.length, 'saved link', 'saved links')}` : 'Canvas and busy times',
+      state: imp.text,
+      unset: !imp.set && !imp.unused,
       body: <ImportSection />,
     },
     { id: 'reminders', title: 'Reminders', state: remindersOn ? 'on' : 'off', body: <RemindersCard /> },
-    { id: 'duerule', title: 'Due-date rule', state: settings.earlyDueRule.enabled ? 'on' : 'off', body: <DueRuleCard /> },
+    { id: 'duerule', title: 'Due-date rule', state: dueRuleSummary(settings.earlyDueRule), body: <DueRuleCard /> },
     { id: 'look', title: 'Look', state: themeName, body: <LookCard /> },
-    { id: 'support', title: 'Support this', state: settings.supporter ? 'Supporter' : 'optional', body: <SupportCard /> },
+    { id: 'support', title: 'Support this', state: supportSummary(account?.supporterUntil ?? null, account !== null, supporterNow), body: <SupportCard /> },
     {
       id: 'about',
       title: 'About and privacy',
@@ -90,27 +117,38 @@ export default function SetupPage() {
     },
   ]
 
+  const firstUnset = sections.find((x) => x.unset)?.id
+
   return (
     <div className="setup">
       <div className="setup-head">
         <h1 className="set-h1">Setup</h1>
         <Button onClick={() => navigate('/today')}>Done</Button>
       </div>
-      <Card>
-        <div className="setup-list">
-          {sections.map((s) => (
-            <div className="setup-item" key={s.id} id={`setup-${s.id}`}>
-              <Disclosure
-                summary={<Summary title={s.title} state={s.state} />}
-                open={!!open[s.id]}
-                onToggle={(on) => setOpen((o) => ({ ...o, [s.id]: on }))}
-              >
-                {s.body}
-              </Disclosure>
+      {GROUPS.map((g) => (
+        <section className="setup-group" key={g.title}>
+          <SectionHeader title={g.title} subtitle={g.hint} />
+          <Card>
+            <div className="setup-list">
+              {g.ids.map((id) => {
+                const s = sections.find((x) => x.id === id)!
+                const first = g.title === 'Core' && s.unset === true && firstUnset === id
+                return (
+                  <div className={s.unset ? 'setup-item setup-item--unset' : 'setup-item'} key={s.id} id={`setup-${s.id}`}>
+                    <Disclosure
+                      summary={<Summary title={s.title} state={s.state} unset={s.unset} first={first} />}
+                      open={!!open[s.id]}
+                      onToggle={(on) => setOpen((o) => ({ ...o, [s.id]: on }))}
+                    >
+                      {s.body}
+                    </Disclosure>
+                  </div>
+                )
+              })}
             </div>
-          ))}
-        </div>
-      </Card>
+          </Card>
+        </section>
+      ))}
       <Text variant="small" muted>
         <a className="set-back" href="#/history">Backups are under History &amp; backup.</a>
       </Text>
