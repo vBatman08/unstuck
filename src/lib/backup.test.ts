@@ -67,4 +67,18 @@ describe('backup', () => {
     const r = parseBackup(exportBackup(s, '2026-12-02T10:00'))
     expect(r.ok && r.state.tasks[0].chunks[0].loggedMin).toBe(0)
   })
+  it('keeps importNames on classes, cleaned up', () => {
+    const s = sample()
+    s.courses[0].importNames = ['AP Econ-1-S1-Lee']
+    const r = parseBackup(exportBackup(s, '2026-12-02T10:00'))
+    expect(r).toEqual({ ok: true, state: s })
+    const dirty = JSON.parse(exportBackup(s, '2026-12-02T10:00'))
+    dirty.state.courses[0].importNames = [' A ', 'A', 3, '', ...Array.from({ length: 30 }, (_, i) => `n${i}`)]
+    const out = parseBackup(JSON.stringify(dirty))
+    expect(out.ok && out.state.courses[0].importNames).toHaveLength(20)
+    expect(out.ok && out.state.courses[0].importNames?.slice(0, 2)).toEqual(['A', 'n0'])
+    dirty.state.courses[0].importNames = 'nope'
+    const bad = parseBackup(JSON.stringify(dirty))
+    expect(bad.ok && 'importNames' in bad.state.courses[0]).toBe(false)
+  })
 })

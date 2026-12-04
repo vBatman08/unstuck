@@ -12,3 +12,6 @@
   font-variant-numeric: tabular-nums;
   line-height: var(--lh-tight);
 }
+
+/* Done today: one closed line. */
+.sc-done-sum { font-size: var(--fs-sm); font-weight: 600; }

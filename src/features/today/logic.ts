@@ -209,3 +209,8 @@ export function focusButtons(mini: boolean, homework: boolean): FocusButtons {
   }
   return { primary: { kind: 'done', label: 'Done' }, secondary: { kind: 'logMore', label: 'Log time, more to do' } }
 }
+
+/** The first `range` days of an already-sorted list of days after today (fewer if there are fewer). */
+export function daysToShow<T>(days: readonly T[], range: number): T[] {
+  return days.slice(0, Math.max(0, range))
+}

@@ -1,5 +1,5 @@
 // Backup export/import and the shared state validator (also used when loading localStorage).
-import type { AppState, ISODateTime } from '../types'
+import type { AppState, Course, ISODateTime } from '../types'
 import { initialState } from '../engine/initial'
 
 type Rec = Record<string, unknown>
@@ -37,6 +37,14 @@ function checkChunk(c: unknown): boolean {
     (c.doneOn === undefined || isDate(c.doneOn)) &&
     (c.notBefore === undefined || isDate(c.notBefore))
   )
+}
+
+/** Keeps Course.importNames only when it is a list of strings: trimmed, de-duplicated, at most 20. */
+function cleanImportNames(c: Course): Course {
+  const { importNames, ...rest } = c
+  if (!Array.isArray(importNames)) return rest
+  const names = [...new Set((importNames as unknown[]).filter(isStr).map((n) => n.trim()).filter(Boolean))].slice(0, 20)
+  return names.length > 0 ? { ...rest, importNames: names } : rest
 }
 
 /** Validate an unknown value as an AppState, filling in missing settings with defaults. */
@@ -100,11 +108,12 @@ export function normalizeState(raw: unknown): { ok: true; state: AppState } | { 
   const loaded = raw as unknown as AppState
   const sums = new Map<string, number>()
   for (const w of loaded.workLog) if (w.chunkId) sums.set(w.chunkId, (sums.get(w.chunkId) ?? 0) + w.minutes)
+  const courses = loaded.courses.map(cleanImportNames)
   const tasks = loaded.tasks.map((t) => ({
     ...t,
     chunks: t.chunks.map((c) => ({ ...c, loggedMin: sums.get(c.id) ?? 0 })),
   }))
-  return { ok: true, state: { ...loaded, tasks, settings } }
+  return { ok: true, state: { ...loaded, courses, tasks, settings } }
 }
 
 export function exportBackup(state: AppState, exportedAt: ISODateTime): string {

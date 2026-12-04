@@ -19,6 +19,8 @@ export interface Course {
   dailyHomeworkMin: number
   /** Weekdays the daily homework applies to. 0 = Sunday ... 6 = Saturday. */
   homeworkDays: number[]
+  /** Canvas class names that map to this class, so a renamed class is still found on the next import. */
+  importNames?: string[]
 }
 
 /** One checkable piece of a task. */

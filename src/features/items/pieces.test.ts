@@ -9,6 +9,7 @@ import {
   pieceFromChunk,
   pieceName,
   planCheckOff,
+  planCheckOffAll,
   plannedMinForTask,
   shouldFinishChunk,
 } from './pieces'
@@ -96,6 +97,13 @@ describe('pieces', () => {
     expect(planCheckOff(part, '2026-12-02')).toEqual({ type: 'logChunkTime', chunkId: 'k1', minutes: 30, date: '2026-12-02' })
     const hw = buildPiece(s, { kind: 'homework', courseId: 'c1', minutes: 30, partial: false, start: '18:00' }, '2026-12-03')!
     expect(planCheckOff(hw, '2026-12-02')).toEqual({ type: 'completeHomework', courseId: 'c1', date: '2026-12-03', minutes: 30 })
+  })
+
+  it('sums two homework blocks of one class on one day', () => {
+    const s = fixture()
+    const a = buildPiece(s, { kind: 'homework', courseId: 'c1', minutes: 30, partial: false, start: '18:00' }, '2026-12-03')!
+    const b = buildPiece(s, { kind: 'homework', courseId: 'c1', minutes: 15, partial: false, start: '20:00' }, '2026-12-03')!
+    expect(planCheckOffAll([a, b], '2026-12-02')).toEqual([{ courseId: 'c1', date: '2026-12-03', minutes: 45 }])
   })
 
   it('finishes the chunk only when the minutes cover what is left', () => {

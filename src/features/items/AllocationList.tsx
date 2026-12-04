@@ -9,7 +9,8 @@ import { dateOf, fmtDate } from '../../engine/time'
 import { useNow, useSchedule, useStore } from '../../store'
 import { CheckCircle, IconButton, Text, useIsNarrow } from '../../ui'
 import { FocusView } from '../today/FocusView'
-import { ItemRow } from './ItemRow'
+import { groupHomework } from './groupPieces'
+import { HomeworkGroupRow, ItemRow } from './ItemRow'
 import { PieceMenu } from './PieceMenu'
 import { buildPiece, flattenAllocations, isBehindClock, pieceMeta, pieceName, pieceRowTitle, plannedMinForTask } from './pieces'
 import type { Piece } from './pieces'
@@ -40,6 +41,8 @@ export function AllocationList({ date, blocks, compact, onStart }: AllocationLis
     [blocks, state, date],
   )
   const todayBlocks = schedule.days.find((d) => d.date === today)?.blocks ?? []
+  const entries = useMemo(() => groupHomework(pieces), [pieces])
+  const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({})
   const menuPiece = pieces.find((p) => p.key === menuKey)
 
   const closeMenu = () => {
@@ -59,57 +62,75 @@ export function AllocationList({ date, blocks, compact, onStart }: AllocationLis
     />
   )
 
+  const rowFor = (p: Piece) => {
+    const behind = isBehindClock(p, today, now)
+    const name = pieceName(p)
+    const m = pieceMeta(p)
+    const open = menuKey === p.key
+    return (
+      <ItemRow
+        key={p.key}
+        late={p.late}
+        behind={behind}
+        lead={<CheckCircle checked={false} onChange={() => actions.checkOff(p)} label={`Mark ${name} done`} />}
+        tag={p.courseName ? { name: p.courseName, color: p.courseColor ?? 0 } : undefined}
+        title={pieceRowTitle(p)}
+        meta={[
+          m.range ? <span className={behind ? 'it-row-time it-row-time--behind' : 'it-row-time'}>{m.range}</span> : null,
+          m.length,
+          m.finishBy,
+          p.late ? (
+            <span className="it-row-flag it-row-flag--late">
+              <TriangleAlert aria-hidden="true" />
+              LATE{m.wasDue ? ` · ${m.wasDue}` : ''}
+            </span>
+          ) : null,
+          m.left,
+          behind ? (
+            <span className="it-row-flag it-row-flag--behind">
+              <AlarmClock aria-hidden="true" />
+              Behind the clock
+            </span>
+          ) : null,
+        ]}
+        trailing={
+          <IconButton
+            aria-label={`More options for ${name}`}
+            aria-expanded={narrow ? undefined : open}
+            aria-haspopup={narrow ? 'dialog' : undefined}
+            icon={<MoreHorizontal aria-hidden="true" />}
+            onClick={(e) => {
+              opener.current = e.currentTarget
+              setMenuKey(open ? undefined : p.key)
+            }}
+          />
+        }
+        below={open && !narrow ? menuFor(p) : undefined}
+      />
+    )
+  }
+
   return (
     <>
       {pieces.length === 0 ? (
         <Text muted>Nothing planned for this day.</Text>
       ) : (
         <ul className={compact ? 'it-rows it-rows--compact' : 'it-rows'} aria-label={`Planned for ${date === today ? 'today' : fmtDate(date)}`}>
-          {pieces.map((p) => {
-            const behind = isBehindClock(p, today, now)
-            const name = pieceName(p)
-            const m = pieceMeta(p)
-            const open = menuKey === p.key
+          {entries.map((e) => {
+            if (e.type === 'piece') return rowFor(e.piece)
+            const behind = e.pieces.some((p) => isBehindClock(p, today, now))
             return (
-              <ItemRow
-                key={p.key}
-                late={p.late}
+              <HomeworkGroupRow
+                key={e.key}
+                group={e}
                 behind={behind}
-                lead={<CheckCircle checked={false} onChange={() => actions.checkOff(p)} label={`Mark ${name} done`} />}
-                tag={p.courseName ? { name: p.courseName, color: p.courseColor ?? 0 } : undefined}
-                title={pieceRowTitle(p)}
-                meta={[
-                  m.range ? <span className={behind ? 'it-row-time it-row-time--behind' : 'it-row-time'}>{m.range}</span> : null,
-                  m.length,
-                  m.finishBy,
-                  p.late ? (
-                    <span className="it-row-flag it-row-flag--late">
-                      <TriangleAlert aria-hidden="true" />
-                      LATE{m.wasDue ? ` · ${m.wasDue}` : ''}
-                    </span>
-                  ) : null,
-                  m.left,
-                  behind ? (
-                    <span className="it-row-flag it-row-flag--behind">
-                      <AlarmClock aria-hidden="true" />
-                      Behind the clock
-                    </span>
-                  ) : null,
-                ]}
-                trailing={
-                  <IconButton
-                    aria-label={`More options for ${name}`}
-                    aria-expanded={narrow ? undefined : open}
-                    aria-haspopup={narrow ? 'dialog' : undefined}
-                    icon={<MoreHorizontal aria-hidden="true" />}
-                    onClick={(e) => {
-                      opener.current = e.currentTarget
-                      setMenuKey(open ? undefined : p.key)
-                    }}
-                  />
-                }
-                below={open && !narrow ? menuFor(p) : undefined}
-              />
+                compact={compact}
+                open={openGroups[e.key] === true}
+                onToggle={(o) => setOpenGroups((g) => ({ ...g, [e.key]: o }))}
+                onCheckAll={() => actions.checkOffAll(e.pieces)}
+              >
+                {e.pieces.map(rowFor)}
+              </HomeworkGroupRow>
             )
           })}
         </ul>

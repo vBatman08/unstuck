@@ -5,15 +5,21 @@ import { CalendarDays } from 'lucide-react'
 import { fmtDate, fmtDue, fmtMin, fmtRelDay, weekdayOf } from '../../engine/time'
 import { navigate } from '../../lib/router'
 import { useNow, useStore } from '../../store'
-import { Button, Disclosure, EmptyState, ProgressBar, Text, useIsNarrow, useToast } from '../../ui'
+import { Button, Chip, Disclosure, EmptyState, ProgressBar, Text, useIsNarrow, useToast } from '../../ui'
 import type { DayPlan, Task } from '../../types'
 import type { Piece } from '../items/pieces'
 import { useSharedSchedule } from '../blocks/useDayPlan'
 import { DayBlocks } from '../blocks/DayBlocks'
 import { AllocationList } from '../items/AllocationList'
+import { daysToShow } from '../today/logic'
 import { capacityOf, deadlinesOn, isWeekend, openTasks } from '../plan/planLogic'
 
-const PAGE = 14
+type Range = 3 | 7 | 30
+const RANGES: { value: Range; label: string }[] = [
+  { value: 3, label: '3 days' },
+  { value: 7, label: 'Week' },
+  { value: 30, label: 'Month' },
+]
 
 export function ComingUp({ onStart }: { onStart?: (p: Piece) => void }) {
   const state = useStore((s) => s.state)
@@ -22,10 +28,13 @@ export function ComingUp({ onStart }: { onStart?: (p: Piece) => void }) {
   const now = useNow()
   const toast = useToast()
   const narrow = useIsNarrow()
-  const [shown, setShown] = useState(PAGE)
+  const [range, setRange] = useState<Range>(3)
   const [openDays, setOpenDays] = useState<Record<string, boolean>>({})
   const open = useMemo(() => openTasks(state, schedule), [state, schedule])
-  const days = schedule.days.filter((d) => d.date > schedule.today)
+  const days = daysToShow(
+    schedule.days.filter((d) => d.date > schedule.today),
+    range,
+  )
 
   const addHomeworkTime = (d: DayPlan) => {
     const prev = state.dayBlocks[d.date]
@@ -51,15 +60,23 @@ export function ComingUp({ onStart }: { onStart?: (p: Piece) => void }) {
 
   return (
     <section className="sc-sched-coming" aria-labelledby="coming-up-h">
-      <h2 id="coming-up-h" className="sc-sched-h2">Coming up</h2>
+      <div className="sc-sched-headrow">
+        <h2 id="coming-up-h" className="sc-sched-h2">Coming up</h2>
+        <div className="sc-range" role="group" aria-label="How far ahead">
+          {RANGES.map((r) => (
+            <Chip key={r.value} selected={range === r.value} onClick={() => setRange(r.value)}>
+              {r.label}
+            </Chip>
+          ))}
+        </div>
+      </div>
       {days.length === 0 ? (
         <EmptyState icon={<CalendarDays width="100%" height="100%" />} title="Nothing coming up" action={<Button onClick={() => navigate('/tasks')}>Add a task</Button>}>
           Add something with a deadline and the days before it fill in here.
         </EmptyState>
       ) : (
-        <>
-          <ul className="sc-grid">
-            {days.slice(0, shown).map((d) => (
+        <ul className="sc-grid">
+            {days.map((d) => (
               <li key={d.date}>
                 <DayCard
                   day={d}
@@ -73,13 +90,7 @@ export function ComingUp({ onStart }: { onStart?: (p: Piece) => void }) {
                 />
               </li>
             ))}
-          </ul>
-          {days.length > shown ? (
-            <div className="sc-sched-more">
-              <Button variant="secondary" onClick={() => setShown(shown + PAGE)}>Show more days</Button>
-            </div>
-          ) : null}
-        </>
+        </ul>
       )}
     </section>
   )

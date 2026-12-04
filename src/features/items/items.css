@@ -19,11 +19,21 @@
 .it-row-flag--behind { color: var(--warn); }
 .it-row-time--behind { color: var(--warn); font-weight: 650; }
 .it-row--done .it-row-title { text-decoration: line-through; color: var(--text-muted); }
+/* The Homework group: the text is one button with a chevron that turns when open. */
+.it-row-body--btn { display: flex; align-items: flex-start; gap: var(--space-2); background: none; border: 0; padding: 0; margin: 0; font: inherit; color: inherit; text-align: left; cursor: pointer; border-radius: var(--radius-sm); }
+.it-row-body--btn .it-row-text { flex: 1 1 0; min-width: 0; }
+.it-row-chev { flex: none; width: 16px; height: 16px; margin-top: 0.2em; color: var(--text-muted); transition: transform var(--dur) var(--ease); }
+.it-row-body--btn[aria-expanded='true'] .it-row-chev { transform: rotate(180deg); }
+@media (prefers-reduced-motion: reduce) { .it-row-chev { transition: none; } }
+.it-rows--nested { margin: var(--space-1) 0 0 var(--space-4); padding-left: var(--space-3); border-left: 2px solid var(--border); }
+.it-rows--nested > .it-row:first-child { border-top: var(--border-w) solid var(--border); }
 /* On touch the check box and ⋯ button grow to a 44px hit area, so keep the text centred on them. */
 @media (max-width: 599px), (pointer: coarse) {
   .it-row-lead { min-height: 44px; }
   .it-row-trail { min-height: 44px; }
   .it-row-body { padding-top: var(--space-2); padding-bottom: var(--space-2); }
+  .it-row-body--btn { min-height: 44px; }
+  .it-rows--nested { margin-left: var(--space-2); padding-left: var(--space-2); }
 }
 
 .it-menu {

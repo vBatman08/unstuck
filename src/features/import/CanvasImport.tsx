@@ -15,7 +15,7 @@ import { Button, Stack, Text, useToast } from '../../ui'
 import { FeedSource } from './FeedSource'
 import { FileButton } from './FileButton'
 import { LimitNote } from './LimitNote'
-import { ImportReview, initialMapping } from './ImportReview'
+import { ImportReview, initialMapping, initialNewNames } from './ImportReview'
 import { applyRule, planCourses, toCandidates, toRows } from './reviewState'
 import type { ReviewRow } from './reviewState'
 
@@ -27,6 +27,8 @@ interface Review {
   /** The rows came from the signed-in Canvas session, not a file or link: no saved link is created or touched. */
   session?: boolean
   mapping: Record<string, string>
+  /** Short name for each Canvas class that becomes a new class. */
+  newNames: Record<string, string>
   rule: EarlyDueRule
 }
 
@@ -67,7 +69,7 @@ export function CanvasImport({ top }: CanvasImportProps = {}) {
     setError('')
     setNote('')
     setLimited(null)
-    setReview({ rows, url, session, rule, mapping: initialMapping(rows, state.courses) })
+    setReview({ rows, url, session, rule, mapping: initialMapping(rows, state.courses), newNames: initialNewNames(rows) })
   }
 
   const open = (text: string, url?: string) => openCandidates(canvasCandidates(parseIcs(text), state, now), url)
@@ -111,11 +113,12 @@ export function CanvasImport({ top }: CanvasImportProps = {}) {
   const confirm = () => {
     if (!review) return
     const rows = review.rows.map((r) => (r.title.trim() ? { ...r, title: r.title.trim() } : { ...r, title: '(untitled)' }))
-    const { toCreate, courseMap } = planCourses(rows, review.mapping, state.courses, newId)
+    const { toCreate, courseMap, patches } = planCourses(rows, review.mapping, state.courses, newId, review.newNames)
     for (const c of toCreate) act.addCourse(c)
     const added = rows.filter((r) => r.include && !r.existingTaskId).length
     const updated = rows.filter((r) => r.include && r.existingTaskId).length
     act.confirmImport({ candidates: toCandidates(rows), courseMap, today: dateOf(now) })
+    for (const p of patches) act.updateCourse({ id: p.id, patch: { importNames: p.importNames } })
     const existing = state.feeds.find((f) => f.kind === 'canvas')
     // Rows read from the Canvas login have no saved link to update or create.
     if (existing && !review.session) act.updateFeed({ id: existing.id, patch: { lastImported: now, ...(review.url ? { url: review.url } : {}) } })
@@ -149,6 +152,8 @@ export function CanvasImport({ top }: CanvasImportProps = {}) {
             }}
             mapping={review.mapping}
             onMapping={(mapping) => setReview({ ...review, mapping })}
+            newNames={review.newNames}
+            onNewNames={(newNames) => setReview({ ...review, newNames })}
             rule={review.rule}
             onRule={(rule) => setReview({ ...review, rule })}
             onConfirm={confirm}

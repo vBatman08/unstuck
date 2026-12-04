@@ -2,8 +2,10 @@
 // Same store and same check-off action as the Today card (Undo toast included). No menus, no timer.
 import { useEffect, useMemo } from 'react'
 import { TriangleAlert } from 'lucide-react'
-import { ItemRow } from '../../features/items/ItemRow'
+import { groupHomework } from '../../features/items/groupPieces'
+import { HomeworkGroupRow, ItemRow } from '../../features/items/ItemRow'
 import { pieceMeta, pieceName, pieceRowTitle } from '../../features/items/pieces'
+import type { Piece } from '../../features/items/pieces'
 import { usePieceActions } from '../../features/items/usePieceActions'
 import { useMessages, useNow, useSchedule, useStore } from '../../store'
 import { applyTheme, Button, CheckCircle, ToastHost } from '../../ui'
@@ -34,6 +36,21 @@ export function Popup() {
 
   const model = useMemo(() => buildPopupModel(state, schedule, messages, now), [state, schedule, messages, now])
 
+  const entries = useMemo(() => (model.kind === 'plan' ? groupHomework(model.pieces) : []), [model])
+  const row = (p: Piece) => {
+    const m = pieceMeta(p)
+    return (
+      <ItemRow
+        key={p.key}
+        late={p.late}
+        lead={<CheckCircle checked={false} onChange={() => actions.checkOff(p)} label={`Mark ${pieceName(p)} done`} />}
+        tag={p.courseName ? { name: p.courseName, color: p.courseColor ?? 0 } : undefined}
+        title={pieceRowTitle(p)}
+        meta={[m.length]}
+      />
+    )
+  }
+
   return (
     <div className="px-popup">
       <div className="px-scroll">
@@ -56,19 +73,15 @@ export function Popup() {
               <>
                 <h2 className="px-sec">To do</h2>
                 <ul className="it-rows" aria-label="To do today">
-                  {model.pieces.map((p) => {
-                    const m = pieceMeta(p)
-                    return (
-                      <ItemRow
-                        key={p.key}
-                        late={p.late}
-                        lead={<CheckCircle checked={false} onChange={() => actions.checkOff(p)} label={`Mark ${pieceName(p)} done`} />}
-                        tag={p.courseName ? { name: p.courseName, color: p.courseColor ?? 0 } : undefined}
-                        title={pieceRowTitle(p)}
-                        meta={[m.length]}
-                      />
-                    )
-                  })}
+                  {entries.map((e) =>
+                    e.type === 'piece' ? (
+                      row(e.piece)
+                    ) : (
+                      <HomeworkGroupRow key={e.key} group={e} onCheckAll={() => actions.checkOffAll(e.pieces)}>
+                        {e.pieces.map(row)}
+                      </HomeworkGroupRow>
+                    ),
+                  )}
                 </ul>
               </>
             ) : (

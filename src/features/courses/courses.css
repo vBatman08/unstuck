@@ -17,3 +17,5 @@
 }
 .cm-colour[aria-pressed='true'] { outline: 3px solid var(--text); outline-offset: 2px; }
 .cm-colour svg { width: 24px; height: 24px; stroke-width: 3; }
+.cm-name { flex: 0 1 auto; min-width: 0; min-height: var(--tap); display: inline-flex; align-items: center; padding: 0; background: none; border: 0; border-radius: var(--radius-sm); color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.cm-name .u-tag { max-width: 100%; overflow-wrap: anywhere; }

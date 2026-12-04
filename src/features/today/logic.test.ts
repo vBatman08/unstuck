@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { AppState, Schedule, Task } from '../../types'
 import { initialState } from '../../engine/initial'
-import { deadlineGroups, doneToday, fmtTimer, pushedTone, slackTone, studyTotals, timerMinutes } from './logic'
+import { daysToShow, deadlineGroups, doneToday, fmtTimer, pushedTone, slackTone, studyTotals, timerMinutes } from './logic'
 
 const task = (id: string, due: string, over: Partial<Task> = {}): Task => ({
   id,
@@ -124,5 +124,18 @@ describe('stats and focus buttons', () => {
     expect(focusButtons(false, false).primary).toEqual({ kind: 'done', label: 'Done' })
     expect(focusButtons(false, false).secondary?.kind).toBe('logMore')
     expect(focusButtons(true, true)).toEqual({ primary: { kind: 'done', label: 'Done' } })
+  })
+})
+
+describe('daysToShow', () => {
+  const days = Array.from({ length: 40 }, (_, i) => i)
+  it('shows the first 3, 7 or 30 days', () => {
+    expect(daysToShow(days, 3)).toEqual([0, 1, 2])
+    expect(daysToShow(days, 7)).toHaveLength(7)
+    expect(daysToShow(days, 30)).toHaveLength(30)
+  })
+  it('shows what there is when there are fewer', () => {
+    expect(daysToShow([1, 2], 7)).toEqual([1, 2])
+    expect(daysToShow([], 3)).toEqual([])
   })
 })

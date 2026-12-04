@@ -6,7 +6,7 @@ import { dateOf, fmtMin } from '../../engine/time'
 import { navigate } from '../../lib/router'
 import { useNow, useStore } from '../../store'
 import { useToast } from '../../ui'
-import { pieceName, planCheckOff, shouldFinishChunk } from './pieces'
+import { pieceName, planCheckOff, planCheckOffAll, shouldFinishChunk } from './pieces'
 import type { Piece } from './pieces'
 
 const loggedOn = (state: AppState, chunkId: string, date: ISODate): number =>
@@ -14,6 +14,8 @@ const loggedOn = (state: AppState, chunkId: string, date: ISODate): number =>
 
 export interface PieceActions {
   checkOff: (piece: Piece) => void
+  /** Check off several homework pieces with one toast and one Undo. */
+  checkOffAll: (pieces: Piece[]) => void
   /** Log minutes, more to do. Chunks only. */
   logMore: (piece: Piece, minutes: number) => void
   /** Log minutes and finish the chunk (or check off the homework). */
@@ -78,6 +80,19 @@ export function usePieceActions(): PieceActions {
           act.logChunkTime({ chunkId, minutes: plan.minutes, date: today })
           undoable(`Logged ${fmtMin(plan.minutes)} on ${pieceName(piece)}.${ahead(piece)}`, undoLog(chunkId, prior))
         }
+      },
+      checkOffAll(pieces) {
+        const done = planCheckOffAll(pieces, today)
+        let total = 0
+        for (const d of done) {
+          act.completeHomework({ courseId: d.courseId, date: d.date, minutes: d.minutes })
+          total += d.minutes
+        }
+        if (done.length === 0) return
+        undoable(
+          `Checked off homework for ${done.length} ${done.length === 1 ? 'class' : 'classes'}${total > 0 ? `, ${fmtMin(total)} logged` : ''}.${ahead(pieces[0])}`,
+          () => done.forEach((d) => act.undoWork({ date: d.date, homeworkCourseId: d.courseId })),
+        )
       },
       logMore: (piece, minutes) => {
         if (minutes > 0) log(piece, minutes, false)

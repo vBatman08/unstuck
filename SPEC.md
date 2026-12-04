@@ -668,3 +668,94 @@ export function extApi(): ExtApi | null
 - `docs/extension.md`: plain click-by-click steps to load `dist-ext` in Chrome for testing
   (chrome://extensions, Developer mode, "Load unpacked"), what to try, how to update after a
   change, how to remove it, and a short "putting it on the Chrome Web Store later" section.
+
+# Revision 6 — less on screen (UI only)
+
+Feedback from a first user: "it felt like a lot". Four changes. No change to how scheduling works:
+`src/engine/` is not touched. Everything applies to the website and the extension alike.
+
+## 1. Short class names on import (`src/features/courses/nickname.ts`, pure, tested)
+
+Canvas class names arrive like `AP English Language and Composition-131-S1-Kistler`.
+
+- `cleanClassName(raw: string): string` removes what is not the class: section numbers, semester or
+  term codes and the teacher. The real name is at the start. Split on `-` (with or without spaces
+  around it), ` | `, ` : ` and `_`; keep leading parts until the first part that is only digits, a
+  section/period code (`131`, `01`, `P3`, `Per 3`, `Period 3`, `Sec 2`, `Section 2`) or a term
+  code (`S1`, `S2`, `Sem 1`, `Q1`..`Q4`, `T1`..`T3`, `FY`, `YR`, `Fall`, `Spring`, `Summer`,
+  `Winter`, with or without a year, `2026`, `2025-26`, `25-26`); drop that part and everything
+  after it. Also drop a trailing `(...)` group and squeeze spaces. Hyphens inside the real name
+  survive (`Pre-Calculus-221-S2-Smith` -> `Pre-Calculus`, `Spanish 3-4 H` stays). If nothing
+  sensible is left (empty or under 2 characters) return the trimmed input. Short college-style
+  names (`ECON 101`, `BIO 210`) come back unchanged.
+- `nicknameFor(clean: string): string | null`: a built-in table of common high-school classes,
+  matched case-insensitively on the cleaned name, most specific first. It must cover every
+  current AP course (AP English Language and Composition -> `AP Lang`, AP English Literature and
+  Composition -> `AP Lit`, AP Environmental Science -> `APES`, AP United States/US History ->
+  `APUSH`, AP World History (Modern) -> `AP World`, AP European History -> `AP Euro`, AP US
+  Government and Politics -> `AP Gov`, AP Comparative Government -> `AP Comp Gov`, AP Human
+  Geography -> `AP Human Geo`, AP Psychology -> `AP Psych`, AP Macroeconomics -> `AP Macro`, AP
+  Microeconomics -> `AP Micro`, AP Calculus AB/BC -> `Calc AB` / `Calc BC`, AP Precalculus ->
+  `AP Precalc`, AP Statistics -> `AP Stats`, AP Biology -> `AP Bio`, AP Chemistry -> `AP Chem`,
+  AP Physics 1 / 2 / C: Mechanics / C: E&M -> `AP Physics 1` / `AP Physics 2` / `Physics C Mech`
+  / `Physics C E&M`, AP Computer Science A -> `AP CSA`, AP Computer Science Principles ->
+  `AP CSP`, AP Seminar, AP Research, AP Art History, AP Music Theory -> `AP Music Theory`, the AP
+  language courses -> `AP Spanish`, `AP French`, ..., AP Spanish Literature -> `AP Spanish Lit`,
+  AP 2-D / 3-D Art and Design, AP Drawing, AP African American Studies -> `AP Af Am Studies`),
+  and plain classes by word (`Calculus` -> `Calc`, `Pre-Calculus`/`Precalculus` -> `Precalc`,
+  `Biology` -> `Bio`, `Chemistry` -> `Chem`, `Statistics` -> `Stats`, `Economics` -> `Econ`,
+  `Psychology` -> `Psych`, `Physical Education` -> `PE`, `United States History` -> `US History`,
+  `English Language Arts` -> `ELA`, `Computer Science` -> `CS`; a leading `Honors`/`Hon`/`H` or
+  trailing `Honors`/`H` becomes a trailing ` H`, e.g. `Honors Chemistry` -> `Chem H`). Returns
+  null when it does not know the class. Never guesses from initials.
+- `shortClassName(raw) = nicknameFor(cleanClassName(raw)) ?? cleanClassName(raw)`.
+- `Course` gains optional `importNames?: string[]`: the Canvas names that map to this class, so a
+  renamed class is still recognised on the next import. `normalizeState` keeps it (strings only,
+  de-duplicated, at most 20). No reducer in `src/engine/` changes: new classes are created with
+  the field already set, existing ones are patched through the existing `updateCourse` action.
+- Import review, "Classes in this feed" becomes "Classes": one compact row per Canvas class.
+  - New class (the default when nothing matches): the short name in an editable field that reads
+    as plain text with a pencil until tapped (label for screen readers: "Short name for
+    <Canvas name>"). Under it, small and muted, only when it differs: "Canvas: <Canvas name>".
+  - A small select on the row: "New class", each existing class, "No class". Choosing an existing
+    class shows that class's tag instead of the field.
+  - Starting choice per Canvas name: a class whose `importNames` has it; else a class whose name
+    equals the Canvas name, its cleaned name or its short name (ignoring case and punctuation);
+    else the existing loose match; else "New class".
+  - An empty short name falls back to the suggestion. Two Canvas names given the same new short
+    name become one class.
+  - On confirm the class is created with the short name, and every Canvas name mapped to a class
+    (new or existing) is added to that class's `importNames`.
+- Setup > Classes: tapping a class's name opens its edit form with the name field focused (the
+  pencil stays). When any class name looks like a raw Canvas name (`cleanClassName(name) !==
+  name`, or it is over 24 characters and `shortClassName(name) !== name`), one button appears
+  above the list: "Shorten long names". It renames those classes to their short names, keeps
+  each old name in `importNames`, skips a rename that would collide with another class's name,
+  and shows "Shortened <n> class names." with Undo. Nothing is renamed without that tap.
+
+## 2. Coming up: three days
+
+- "Coming up" shows the 3 days after today. Beside the heading, three small buttons with
+  `aria-pressed`: "3 days", "Week" (7 days), "Month" (30 days). It is back on "3 days" every
+  time the page is opened or the view is switched to (plain component state, never saved).
+- "Show more days" is removed. Fewer days than the choice: show what there is.
+- Phone behaviour is unchanged: tomorrow open, later days one tappable line each.
+
+## 3. One Homework row
+
+- In every list of planned rows (Today, each Coming up day, the extension popup), when a day has
+  two or more daily-homework pieces (`kind === 'homework'`), they show as one row at the place of
+  the first one: title "Homework", then "<n> classes · <total time>". Named tasks are never
+  grouped. One homework piece shows as it does now.
+- The group's check circle ("Mark homework for <n> classes done") checks every class off with the
+  same action a single row uses, one toast ("Checked off homework for <n> classes, <time>
+  logged.") and one Undo that undoes all of them.
+- Tapping the rest of the row opens it in place (a button with `aria-expanded` and a chevron):
+  the usual rows, one per class, each with its own check circle and ⋯ menu. Closed again each
+  time the list is mounted. A late or behind-the-clock class shows its flag on the group row too.
+- Pure grouping lives in `src/features/items/groupPieces.ts` with tests.
+
+## 4. Done today, collapsed
+
+- "Done today" is one line, closed by default: "<n> done · <time> logged" with a chevron. Tapping
+  opens the same list as now (each row can still be undone). Closed again on every page open.

@@ -1,6 +1,7 @@
 // Pure state logic for the Canvas import review step. No React, no clock, no storage.
 import { applyEarlyDueRule, defaultEstimate, shiftDue } from '../../engine/bulk'
 import { fmtMin } from '../../engine/time'
+import { addImportNames, cleanClassName, shortClassName } from '../courses/nickname'
 import type { Course, EarlyDueRule, ImportCandidate, TaskKind } from '../../types'
 
 /** An ImportCandidate plus the bits of review-only state. */
@@ -127,15 +128,42 @@ export function classNames(rows: ReviewRow[], includedOnly = false): string[] {
 
 const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()
 
-/** Starting choice per class name: a matching existing class, else "create". */
+/** Starting choice per class name: a class that already remembers it, a class with the same or short name, a loose match, else "create". */
 export function defaultMapping(names: string[], courses: Course[]): Record<string, string> {
   const out: Record<string, string> = {}
   for (const n of names) {
     const key = norm(n)
-    const hit = courses.find((c) => norm(c.name) === key) ?? courses.find((c) => key !== '' && (norm(c.name).includes(key) || key.includes(norm(c.name))) && norm(c.name) !== '')
+    const same = new Set([key, norm(cleanClassName(n)), norm(shortClassName(n))])
+    same.delete('')
+    const cw = norm(cleanClassName(n)).split(' ')
+    const loose = (c: Course) => {
+      const cn = norm(c.name)
+      if (cn.length < 4) return false
+      const nw = cn.split(' ')
+      const [short, long] = nw.length <= cw.length ? [nw, cw] : [cw, nw]
+      return short.every((w) => long.includes(w))
+    }
+    const hit =
+      courses.find((c) => c.importNames?.some((x) => norm(x) === key)) ??
+      courses.find((c) => same.has(norm(c.name))) ??
+      courses.find((c) => key !== '' && loose(c))
     out[n] = hit ? hit.id : CREATE
   }
   return out
+}
+
+/** The suggested short name for each Canvas class name. */
+export function suggestedNames(names: string[]): Record<string, string> {
+  const out: Record<string, string> = {}
+  for (const n of names) out[n] = shortClassName(n)
+  return out
+}
+
+/** What to call a Canvas class on screen: the chosen class, the new short name, or the suggestion. */
+export function classLabel(name: string, choice: string | undefined, courses: Course[], newNames: Record<string, string>): string {
+  if (choice === CREATE) return newNames[name]?.trim() || shortClassName(name)
+  const hit = choice ? courses.find((c) => c.id === choice) : undefined
+  return hit ? hit.name : shortClassName(name)
 }
 
 /** Lowest colour index (0-7) not used by an existing class; falls back to rotating. */
@@ -146,29 +174,55 @@ export function nextFreeColor(used: number[]): number {
 
 /**
  * Which classes to create and what to pass to confirmImport. Only classes that included rows use
- * are created. `makeId` is injected so this stays pure.
+ * are created. New classes are named by `newNames` (empty falls back to the suggestion); Canvas
+ * names given the same short name (ignoring case) share one class. `patches` lists the existing
+ * classes whose importNames grow. `makeId` is injected so this stays pure.
  */
 export function planCourses(
   rows: ReviewRow[],
   choices: Record<string, string>,
   courses: Course[],
   makeId: () => string,
-): { toCreate: Course[]; courseMap: Record<string, string> } {
+  newNames: Record<string, string> = {},
+): { toCreate: Course[]; courseMap: Record<string, string>; patches: { id: string; importNames: string[] }[] } {
   const toCreate: Course[] = []
   const courseMap: Record<string, string> = {}
+  const byShort = new Map<string, Course>()
+  const added = new Map<string, string[]>()
   const used = courses.map((c) => c.color)
   for (const name of classNames(rows, true)) {
     const choice = choices[name] ?? NONE
     if (choice === NONE) continue
     if (choice === CREATE) {
+      const short = newNames[name]?.trim() || shortClassName(name)
+      const same = byShort.get(short.toLowerCase())
+      if (same) {
+        same.importNames = addImportNames(same.importNames, [name])
+        courseMap[name] = same.id
+        continue
+      }
+      const existing = courses.find((c) => c.name.trim().toLowerCase() === short.toLowerCase())
+      if (existing) {
+        courseMap[name] = existing.id
+        added.set(existing.id, [...(added.get(existing.id) ?? []), name])
+        continue
+      }
       const color = nextFreeColor(used)
       used.push(color)
-      const course: Course = { id: makeId(), name, color, dailyHomeworkMin: 0, homeworkDays: [] }
+      const course: Course = { id: makeId(), name: short, color, dailyHomeworkMin: 0, homeworkDays: [], importNames: addImportNames([], [name]) }
       toCreate.push(course)
+      byShort.set(short.toLowerCase(), course)
       courseMap[name] = course.id
     } else if (courses.some((c) => c.id === choice)) {
       courseMap[name] = choice
+      added.set(choice, [...(added.get(choice) ?? []), name])
     }
   }
-  return { toCreate, courseMap }
+  const patches: { id: string; importNames: string[] }[] = []
+  for (const [id, names] of added) {
+    const c = courses.find((x) => x.id === id)
+    const next = addImportNames(c?.importNames, names)
+    if (next.length !== (c?.importNames?.length ?? 0) || next.some((n, i) => n !== c?.importNames?.[i])) patches.push({ id, importNames: next })
+  }
+  return { toCreate, courseMap, patches }
 }

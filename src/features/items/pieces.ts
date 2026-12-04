@@ -165,6 +165,20 @@ export function planCheckOff(piece: Piece, today: ISODate): CheckOff | undefined
     : { type: 'completeChunk', chunkId: piece.chunkId, date: today }
 }
 
+/** Homework check-offs for several pieces: one entry per class and day, minutes summed (a class can have two blocks in a day). */
+export function planCheckOffAll(pieces: Piece[], today: ISODate): { courseId: string; date: ISODate; minutes: number }[] {
+  const map = new Map<string, { courseId: string; date: ISODate; minutes: number }>()
+  for (const piece of pieces) {
+    const plan = planCheckOff(piece, today)
+    if (plan?.type !== 'completeHomework') continue
+    const key = `${plan.courseId}|${plan.date}`
+    const prev = map.get(key)
+    if (prev) prev.minutes += plan.minutes
+    else map.set(key, { courseId: plan.courseId, date: plan.date, minutes: plan.minutes })
+  }
+  return [...map.values()]
+}
+
 /** "Done" with an entered number of minutes: finish the chunk, or only log if clearly less than what is left. */
 export function shouldFinishChunk(piece: Piece, minutes: number): boolean {
   return !piece.partial || minutes >= piece.chunkRemainingMin

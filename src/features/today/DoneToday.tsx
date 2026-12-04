@@ -1,6 +1,6 @@
 // Work recorded today. Un-checking an item undoes it.
 import type { DoneItem } from './logic'
-import { CheckCircle, useToast } from '../../ui'
+import { CheckCircle, Disclosure, useToast } from '../../ui'
 import { ItemRow } from '../items/ItemRow'
 import { fmtDate, fmtMin } from '../../engine/time'
 import { useStore } from '../../store'
@@ -33,9 +33,8 @@ export function DoneToday({ items, today }: { items: DoneItem[]; today: string }
   const total = items.reduce((n, i) => n + i.minutes, 0)
   return (
     <section aria-label="Done today">
-      <h3 className="sc-sec-label">
-        Done today <span className="sc-sec-sub">{items.length} {items.length === 1 ? 'item' : 'items'} · {fmtMin(total)} logged</span>
-      </h3>
+      <h3 className="u-sr-only">Done today</h3>
+      <Disclosure summary={<span className="sc-done-sum">{items.length} done <span className="sc-muted">· {fmtMin(total)} logged</span></span>}>
       <ul className="it-rows" aria-label="Done today">
         {items.map((it) => {
           const hw = it.kind === 'homework'
@@ -62,6 +61,7 @@ export function DoneToday({ items, today }: { items: DoneItem[]; today: string }
           )
         })}
       </ul>
+      </Disclosure>
     </section>
   )
 }

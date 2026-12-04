@@ -1,9 +1,9 @@
 // The review step for Canvas assignments. Nothing is saved until Confirm.
 import { useMemo, useState } from 'react'
-import { ListChecks } from 'lucide-react'
+import { ListChecks, Pencil } from 'lucide-react'
 import { fmtDue } from '../../engine/time'
 import type { Course, EarlyDueRule, TaskKind } from '../../types'
-import { Button, ChipGroup, Disclosure, MinutesStepper, NumberInput, Row, Select, Stack, Text, TextInput, TimeInput, Toggle } from '../../ui'
+import { Button, ChipGroup, Disclosure, MinutesStepper, NumberInput, Row, Select, Stack, Tag, Text, TextInput, TimeInput, Toggle } from '../../ui'
 import type { ChipOption } from '../../ui'
 import {
   CREATE,
@@ -13,6 +13,7 @@ import {
   bulkSetEstimate,
   bulkSetKind,
   bulkShift,
+  classLabel,
   classNames,
   confirmLabel,
   defaultMapping,
@@ -20,10 +21,12 @@ import {
   setInclude,
   setKind,
   setTitle,
+  suggestedNames,
   summarize,
   summaryLine,
 } from './reviewState'
 import type { ReviewRow } from './reviewState'
+import { shortClassName } from '../courses/nickname'
 
 const KINDS: ChipOption<TaskKind>[] = [
   { value: 'homework', label: 'Homework' },
@@ -41,6 +44,9 @@ export interface ImportReviewProps {
   /** Class choices (class name -> course id, CREATE or NONE). */
   mapping: Record<string, string>
   onMapping: (m: Record<string, string>) => void
+  /** Short name for each Canvas class that becomes a new class (Canvas name -> short name). */
+  newNames: Record<string, string>
+  onNewNames: (m: Record<string, string>) => void
   rule: EarlyDueRule
   onRule: (r: EarlyDueRule) => void
   onConfirm: () => void
@@ -52,7 +58,14 @@ export function initialMapping(rows: ReviewRow[], courses: Course[]): Record<str
   return defaultMapping(classNames(rows), courses)
 }
 
-function RowItem({ row, rows, onRows, selectMode, selected, onSelect }: {
+/** Starting short names for freshly loaded rows. */
+export function initialNewNames(rows: ReviewRow[]): Record<string, string> {
+  return suggestedNames(classNames(rows))
+}
+
+function RowItem({ label, row, rows, onRows, selectMode, selected, onSelect }: {
+  /** The class to show: the chosen class or the new short name, not the raw Canvas name. */
+  label: string
   row: ReviewRow
   rows: ReviewRow[]
   onRows: (r: ReviewRow[]) => void
@@ -76,7 +89,7 @@ function RowItem({ row, rows, onRows, selectMode, selected, onSelect }: {
       <div className="imp-r-title">
         <TextInput label="Title" hideLabel value={row.title} onChange={(v) => onRows(setTitle(rows, row.uid, v))} />
         <Text variant="small" muted>
-          {row.courseName ? `${row.courseName}. ` : 'No class in the feed. '}
+          {row.courseName ? `${label}. ` : 'No class in the feed. '}
           Due {fmtDue(row.due)}
           {moved ? ` (was ${fmtDue(row.originalDue)})` : ''}
           {row.existingTaskId ? <strong className="imp-update"> Already in your plan: due date will update</strong> : null}
@@ -118,6 +131,7 @@ export function ImportReview(p: ImportReviewProps) {
     rows,
     onRows,
     selectMode,
+    label: classLabel(r.courseName ?? '', p.mapping[r.courseName ?? ''], p.courses, p.newNames),
     selected: selected.has(r.uid),
     onSelect: (on: boolean) => pick(r.uid, on),
   })
@@ -126,9 +140,9 @@ export function ImportReview(p: ImportReviewProps) {
     onRows(applyRule(rows, r))
   }
   const ruleSaved = JSON.stringify(p.rule) === JSON.stringify(p.savedRule)
-  const classOptions = (name: string) => [
+  const classOptions = [
+    { value: CREATE, label: 'New class' },
     ...p.courses.map((c) => ({ value: c.id, label: c.name })),
-    { value: CREATE, label: `Create class "${name}"` },
     { value: NONE, label: 'No class' },
   ]
 
@@ -149,10 +163,48 @@ export function ImportReview(p: ImportReviewProps) {
       {names.length > 0 ? (
         <div className="imp-panel">
           <Stack gap={3}>
-            <Text strong>Classes in this feed</Text>
-            {names.map((n) => (
-              <Select key={n} label={n} value={p.mapping[n] ?? NONE} options={classOptions(n)} onChange={(v) => p.onMapping({ ...p.mapping, [n]: v })} />
-            ))}
+            <Text strong>Classes</Text>
+            <ul className="imp-list imp-classes">
+              {names.map((n) => {
+                const choice = p.mapping[n] ?? NONE
+                const existing = p.courses.find((c) => c.id === choice)
+                const text = existing ? existing.name : (p.newNames[n] ?? shortClassName(n))
+                return (
+                  <li key={n} className="imp-cls">
+                    <div className="imp-cls-main">
+                      {choice === CREATE ? (
+                        <span className="imp-cls-edit">
+                          <input
+                            className="imp-cls-name"
+                            value={p.newNames[n] ?? ''}
+                            placeholder={shortClassName(n)}
+                            aria-label={`Short name for ${n}`}
+                            onChange={(e) => p.onNewNames({ ...p.newNames, [n]: e.target.value })}
+                          />
+                          <Pencil aria-hidden="true" />
+                        </span>
+                      ) : existing ? (
+                        <Tag color={existing.color}>{existing.name}</Tag>
+                      ) : (
+                        <Text muted>{shortClassName(n)}</Text>
+                      )}
+                      {text.trim() !== n ? (
+                        <Text variant="small" muted className="imp-cls-canvas">
+                          Canvas: {n}
+                        </Text>
+                      ) : null}
+                    </div>
+                    <select className="u-input imp-cls-select" aria-label={`Class for ${n}`} value={choice} onChange={(e) => p.onMapping({ ...p.mapping, [n]: e.target.value })}>
+                      {classOptions.map((o) => (
+                        <option key={o.value} value={o.value}>
+                          {o.label}
+                        </option>
+                      ))}
+                    </select>
+                  </li>
+                )
+              })}
+            </ul>
           </Stack>
         </div>
       ) : null}

@@ -3,12 +3,13 @@
 //   <CourseManager />   no props; renders inline, its editor opens in a Sheet.
 import { useState } from 'react'
 import type { CSSProperties } from 'react'
-import { Check, Pencil, Plus } from 'lucide-react'
+import { Check, Pencil, Plus, Scissors } from 'lucide-react'
 import { fmtMin, newId } from '../../engine/time'
 import { useStore } from '../../store'
 import { Button, ChipGroup, ConfirmDialog, EmptyState, IconButton, MinutesStepper, Sheet, Stack, Text, Tag, TextInput, useToast } from '../../ui'
 import type { Course } from '../../types'
 import { describeDays } from '../tasks/taskLogic'
+import { namesToShorten } from './nickname'
 import './courses.css'
 
 const DAY_CHIPS = [
@@ -103,6 +104,21 @@ export function CourseManager() {
     close()
   }
 
+  const toShorten = namesToShorten(courses)
+  const shorten = () => {
+    const changes = toShorten
+    if (changes.length === 0) return
+    for (const c of changes) act.updateCourse({ id: c.id, patch: { name: c.to, importNames: c.importNames } })
+    toast.show(`Shortened ${changes.length} class ${changes.length === 1 ? 'name' : 'names'}.`, {
+      action: {
+        label: 'Undo',
+        onClick: () => {
+          for (const c of changes) act.updateCourse({ id: c.id, patch: { name: c.from, importNames: c.prevImportNames } })
+        },
+      },
+    })
+  }
+
   const count = editing && editing !== 'new' ? tasks.filter((t) => t.courseId === editing.id).length : 0
 
   return (
@@ -113,11 +129,20 @@ export function CourseManager() {
         </EmptyState>
       ) : (
         <>
+          {toShorten.length > 0 ? (
+            <div>
+              <Button variant="secondary" size="tiny" icon={<Scissors aria-hidden="true" />} onClick={shorten}>
+                Shorten long names
+              </Button>
+            </div>
+          ) : null}
           <ul className="cm-list" aria-label="Classes">
             {courses.map((c) => (
               <li key={c.id}>
                 <div className="cm-row">
-                  <Tag color={c.color}>{c.name}</Tag>
+                  <button type="button" className="cm-name" aria-label={`Edit ${c.name}`} onClick={() => openEdit(c)}>
+                    <Tag color={c.color}>{c.name}</Tag>
+                  </button>
                   <Text variant="small" muted className="cm-main">
                     {summary(c)}
                   </Text>
