@@ -1,74 +1,227 @@
-# Setting up the Unstuck server (free tier, no coding)
+# Setting up the Unstuck server
 
-You need: a GitHub account with this repo pushed (GitHub Desktop is fine), a Google account, a Ko-fi account.
-Screen names change now and then. Where a name below says "look for", it is the closest match, not a promise.
-Never paste secrets into the repo, into GitHub, or into chat. Only the three public values in step 6 go in a file.
+This turns on supporter accounts (Google sign-in + Ko-fi) and Canvas link checks.
+It is all clicking and pasting. **You never build or run anything yourself.**
+Plan for about 30 to 40 minutes. You can stop after any part and come back.
 
-## 1. Cloudflare Pages (runs the server)
-1. Make a free account at dash.cloudflare.com.
-2. Left menu: look for "Workers & Pages", then Create, then the Pages tab, then "Connect to Git".
-3. Allow Cloudflare to see your GitHub, pick the unstuck repo, press Begin setup.
-4. Build command: `npm run build`. Build output directory: `dist`.
-5. Under environment variables add `NODE_VERSION` = `24`. Press Save and Deploy.
-6. When it finishes, note your address, like `https://unstuck-abc.pages.dev`. This is your API address.
+If a screen does not look like what a step describes, stop there and send a screenshot.
+Button names in "quotes" are what the companies' own instructions call them; a few I could not
+confirm are marked *(look for)*.
 
-## 2. The database (D1)
-1. Left menu: Storage and databases (look for "D1 SQL database"), then Create. Name it `unstuck`.
-2. Open your Pages project, then Settings, then Bindings, then Add, then "D1 database".
-3. Variable name must be exactly `DB`. Pick the `unstuck` database. Save.
-No tables to make. The server creates them the first time it runs.
+---
 
-## 3. Variables and secrets
-Pages project, Settings, "Variables and Secrets", Add. Do this for Production.
-| Name | Type | Value |
+## The words that are confusing (read this first)
+
+| You will see | What it actually means | What you do |
 |---|---|---|
-| `GOOGLE_CLIENT_ID` | Plain text | from step 4 |
-| `ALLOWED_ORIGINS` | Plain text | `https://vbatman08.github.io` |
-| `SESSION_SECRET` | Secret (choose Encrypt) | a long random phrase, 40+ letters and numbers. Keep a copy in your password manager. |
-| `KOFI_VERIFICATION_TOKEN` | Secret (Encrypt) | from step 5 |
-Secrets cannot be read again after saving. Then go to Deployments and retry/redeploy the latest one, so the new values and the `DB` binding take effect.
+| **Build command** | A box on Cloudflare's form. Cloudflare runs this for you on its own computers to turn the code into a website. | Pick a preset from a dropdown and it fills itself in with `npm run build`. |
+| **Build output directory** | Another box on the same form: the folder name where the finished website ends up. | The same preset fills it in with `dist`. You do not need to find or open this folder. |
+| **Environment variables** / **Variables and Secrets** | A settings page in Cloudflare: a list of names and values the server reads when it starts. Like a small settings sheet. | In Part E you add four rows to it. |
+| **Secret** | A variable Cloudflare hides after you save it (like a password). | Two of the four rows are secrets. |
+| **Binding** | Cloudflare's word for "let this project use that database". | One click-through in Part B. |
+| **Deploy** | Cloudflare (or GitHub) publishing the newest version. Happens by itself after every push. | Nothing. Just wait a couple of minutes. |
 
-## 4. Google sign-in
-1. Go to console.cloud.google.com and make a project (name: Unstuck).
-2. Menu: look for "APIs & Services", then "OAuth consent screen" (newer screens call it "Google Auth Platform").
-   Choose External, app name Unstuck, your email as support and contact email. Scopes: leave the defaults (email, profile, openid). Publish the app to Production when offered, so people other than you can sign in.
-3. Look for "Clients" or "Credentials", then Create, then OAuth client ID, type "Web application".
-4. Authorised JavaScript origins, add both:
-   `https://vbatman08.github.io`
-   `http://localhost:5173`
-   Leave redirect URIs empty.
-5. Create. Copy the Client ID (ends in `.apps.googleusercontent.com`). It is public, not a secret.
-   Paste it into the `GOOGLE_CLIENT_ID` variable from step 3.
+## Things you will collect along the way
 
-## 5. Ko-fi
-1. Open a page at ko-fi.com if you do not have one. Your page link is `https://ko-fi.com/yourname`.
-2. Settings, then look for "API" (or "Webhooks"). In "Webhooks" set the webhook URL to
-   `https://<project>.pages.dev/api/kofi` (use your address from step 1.6) and Update.
-3. On the same screen, copy the "Verification Token". Paste it into the `KOFI_VERIFICATION_TOKEN` secret.
-4. Ko-fi has a button to send a test webhook. Use it; the answer should be a success, not an error.
-   (Ko-fi pages could not be opened while this guide was written, so check the wording on screen.)
-How supporters are matched: by the email on the donation, or by the code they paste into the Ko-fi message.
+Keep a note open and fill these in as you go.
 
-## 6. Hand back three public values
-Put these in `.env.production` in the repo (they are public by design), then commit and push with GitHub Desktop:
-```
-VITE_API_URL=https://<project>.pages.dev/api
-VITE_GOOGLE_CLIENT_ID=<the Client ID>
-VITE_SUPPORT_URL=https://ko-fi.com/yourname
-```
-Pages and the GitHub Pages site both redeploy by themselves after the push.
+| # | What | Where you get it | Where it goes | Secret? |
+|---|---|---|---|---|
+| 1 | **Server address**, like `https://unstuck-abc.pages.dev` | End of Part A | Part C, Part D, and send to Claude | No |
+| 2 | **Google Client ID**, ends in `.apps.googleusercontent.com` | End of Part C | Part E, and send to Claude | No |
+| 3 | **Ko-fi page link**, like `https://ko-fi.com/yourname` | Part D | Send to Claude | No |
+| 4 | **Ko-fi verification token** | Part D | Part E only | **Yes** |
+| 5 | **Session secret** (a long random string) | You make it in Part E | Part E only | **Yes** |
 
-## Checking it works
-- Open `https://<project>.pages.dev/api/me` in a browser. You should see `{"error":"Not signed in."}`. That means the server is up and the database is bound. A 503 message means the `DB` binding or `SESSION_SECRET` is missing.
-- Sign in from Setup, Support this. Make a small test donation with the same email. Press "I've donated, check again".
+**Never** paste the two secrets (4 and 5) into chat, GitHub, or any file. They only ever go into
+Cloudflare's settings page.
 
-## Local testing
-`npm run dev` runs a fake server in memory. It has a dev-only login and the Ko-fi token `dev-kofi-token`. Nothing is saved between restarts.
+---
 
-## Limits
+## Before you start: push the code to GitHub
 
-- Free: 3 Canvas checks a day. If the app sends an `X-Unstuck-Device` header (a random id it makes on the device), the 3 are counted per device, and everyone on the same network shares a ceiling of 60. Without the header, the 3 are shared by everyone on the same network (IPv6 counts by its /64 block).
-- A free check that is turned away gets `429 { error: "limit", limit: 3, scope: "device" | "network" }`. The ceiling of 60 reports `limit: 3` too.
-- Supporters: 100 a day per account (`scope: "account"`).
-- Counts are one atomic step in the database, so parallel requests cannot go over.
-- `npm run dev` reads `VITE_GOOGLE_CLIENT_ID` from `.env.local` as well as the shell.
+Cloudflare copies the code from GitHub, so GitHub needs the newest version first.
+
+1. Open **GitHub Desktop**.
+2. Top bar: click **Push origin**. (If it says "Fetch origin" instead, there is nothing to push and you are fine.)
+
+Know this: pushing also updates your live site with the new one-page design. The live site keeps
+working without accounts until the very last step of this guide.
+
+---
+
+## Part A — Cloudflare: create the server (about 10 minutes)
+
+1. Make a free account: <https://dash.cloudflare.com/sign-up>. Confirm your email. No card is needed.
+2. Open **Workers & Pages**: <https://dash.cloudflare.com/?to=/:account/workers-and-pages>
+   (or find "Workers & Pages" in the left menu).
+3. If you see a **"Create application"** button, click it.
+4. **Important:** you want *Pages*, not *Workers*. Near the bottom of the page look for a line
+   about Pages with a **"Get started"** (or **"Continue to Pages"**) link, and click that.
+5. Click **"Import an existing Git repository"**, then **"GitHub"**.
+6. A GitHub window opens asking to install Cloudflare. Choose **Only select repositories**, pick
+   **unstuck**, then click the green install/authorize button.
+7. Back on Cloudflare, select **unstuck** in the list and click **"Begin setup"**.
+8. You are now on the form called **"Set up builds and deployments"**. Fill it in like this:
+
+   | Box | What to put |
+   |---|---|
+   | Project name | `unstuck` (this becomes part of your server address) |
+   | Production branch | `main` |
+   | Framework preset | choose **React (Vite)** from the dropdown |
+   | Build command | should now say `npm run build`. If it is empty, type that. |
+   | Build output directory | should now say `dist`. If it is empty, type that. |
+   | Root directory (advanced) | leave it alone |
+   | Environment variables (optional) | leave it empty for now |
+
+9. Click **"Save and Deploy"**. Wait about 2 minutes while it shows a log scrolling.
+10. When it says it succeeded, click **"Continue to project"**.
+11. Near the top is your address, something like `https://unstuck-abc.pages.dev`.
+    **Write it down as item 1.**
+
+**Check:** open your address in a new tab. You should see Unstuck. (Accounts will not work yet. That is expected.)
+
+**If the build fails:** copy the last 20 lines of the log and send them to Claude.
+
+---
+
+## Part B — Cloudflare: add the database (about 3 minutes)
+
+The server keeps its small list of supporter accounts here.
+
+1. Open **D1**: <https://dash.cloudflare.com/?to=/:account/workers/d1>
+   (or left menu: "Storage & Databases", then "D1 SQL Database").
+2. Click **"Create Database"**. Name it `unstuck`. Click **"Create"**.
+3. Go back to **Workers & Pages** and click your **unstuck** project.
+4. Click the **"Settings"** tab, then **"Bindings"**, then **"Add"**, then **"D1 database"**.
+5. Fill in:
+   - **Variable name:** `DB` (exactly, capitals)
+   - **D1 database:** choose `unstuck`
+6. Click **"Save"**.
+
+You do not need to create any tables. The server makes them the first time it runs.
+
+---
+
+## Part C — Google: the sign-in button (about 10 minutes)
+
+1. Open <https://console.cloud.google.com/auth/overview> and sign in with your Google account.
+2. If it asks you to pick a project, click **New project**, name it `Unstuck`, click **Create**,
+   then make sure `Unstuck` is selected at the top of the page.
+3. Click **"Get started"** *(look for)* and answer the short setup:
+   - **App name:** `Unstuck`
+   - **User support email:** your email
+   - **Audience:** **External**
+   - **Contact information:** your email
+   - Agree to the policy and click **Create**.
+4. Open **Clients**: <https://console.developers.google.com/auth/clients> and click **"Create client"**.
+5. **Application type:** choose **Web application**. Name: `Unstuck web`.
+6. Under **"Authorized JavaScript origins"** click **Add URI** three times and paste these, one per box:
+
+   ```
+   https://vbatman08.github.io
+   ```
+   ```
+   http://localhost
+   ```
+   ```
+   http://localhost:5173
+   ```
+
+   Leave **"Authorized redirect URIs"** empty.
+7. Click **Create**. A box shows your **Client ID** (it ends in `.apps.googleusercontent.com`).
+   **Copy it and write it down as item 2.** It is not a secret. You can ignore the "client secret".
+8. Open **Audience**: <https://console.developers.google.com/auth/audience>. If the publishing
+   status says **Testing**, click **"Publish app"** and confirm, so people other than you can sign in.
+   Unstuck only asks Google for the basic sign-in details, so you should not need to fill in a
+   verification form. If Google insists on one, stop and tell Claude what it says.
+
+---
+
+## Part D — Ko-fi: the donation page (about 5 minutes)
+
+1. Make a page at <https://ko-fi.com> if you do not have one, and connect a way to get paid
+   (Ko-fi walks you through PayPal or Stripe; check their age rules, a parent may need to own
+   that part). Your page link looks like `https://ko-fi.com/yourname`. **Write it down as item 3.**
+2. Open the webhooks page: <https://ko-fi.com/manage/webhooks>
+3. In the **Webhook URL** box paste your server address from item 1 with `/api/kofi` on the end:
+
+   ```
+   https://unstuck-abc.pages.dev/api/kofi
+   ```
+
+   (use *your* address, not `unstuck-abc`), then click **Update**.
+4. On the same page find the **Verification Token** *(look for; it may be under "Advanced")*.
+   Copy it. **This is item 4, a secret.** Keep it only until Part E.
+
+Do not press Ko-fi's test buttons yet. They will fail until Part E is done.
+
+---
+
+## Part E — Cloudflare: the four settings (about 5 minutes)
+
+1. Go to **Workers & Pages**, click **unstuck**, then **"Settings"**, then **"Variables and Secrets"**.
+2. Click **"Add"** and add these four rows. For the two secrets, choose the **Secret** type
+   (or click **"Encrypt"**) before saving.
+
+   | Variable name (type exactly) | Type | Value |
+   |---|---|---|
+   | `ALLOWED_ORIGINS` | Text | `https://vbatman08.github.io` |
+   | `GOOGLE_CLIENT_ID` | Text | item 2, the Google Client ID |
+   | `KOFI_VERIFICATION_TOKEN` | **Secret** | item 4, from Ko-fi |
+   | `SESSION_SECRET` | **Secret** | a long random string, see below |
+
+3. To make the random string for `SESSION_SECRET`: open the **Terminal** app on your Mac, paste
+   this, press Return, and copy the long line it prints straight into Cloudflare:
+
+   ```bash
+   openssl rand -hex 32
+   ```
+
+4. Click **"Save"**.
+
+These settings start working the next time Cloudflare deploys, which happens in Part F.
+
+---
+
+## Part F — Tell Claude three things, then push
+
+1. Send Claude these three (all public, safe to paste in chat):
+   - item 1, your server address
+   - item 2, your Google Client ID
+   - item 3, your Ko-fi page link
+2. Claude puts them into the file `.env.production` and commits.
+3. In **GitHub Desktop** click **Push origin**. GitHub and Cloudflare both redeploy by themselves
+   (about 2 to 3 minutes).
+
+---
+
+## Part G — Check it works
+
+1. Open your server address with `/api/me` on the end, for example
+   `https://unstuck-abc.pages.dev/api/me`.
+   - `{"error":"Not signed in."}` means the server and database are working.
+   - A message with **503** means something from Part B or Part E is missing. Send it to Claude.
+2. On the Ko-fi webhooks page, press the button that sends a **test** donation. It should report
+   success. (Test donations do not make anyone a supporter.)
+3. Open your live site, go to **Setup**, then **Support this**, and press **Sign in**. Sign in
+   with Google.
+4. Make a small real donation on your Ko-fi page using the same email, wait a minute, then press
+   **"I've donated, check again"**. It should say **Supporter until** a date one year from now.
+
+If step 4 does not work, that is the one part that could not be tested ahead of time (Ko-fi's
+exact message format). Tell Claude and it can be fixed quickly.
+
+---
+
+## For reference
+
+- Free limit: 3 Canvas link checks a day per device (up to 60 a day per network). Supporters: 100 a day.
+- A donation of any amount makes the account a supporter for 365 days.
+- A supporter can donate with a different email by pasting their code (shown in Support this,
+  looks like `UNSTUCK-7K3M9QXD`) into the Ko-fi message.
+- Local testing: `npm run dev` runs a pretend server in memory with a dev-only login. Nothing is saved between restarts.
+- Cloudflare's own instructions: [Pages from Git](https://developers.cloudflare.com/pages/get-started/git-integration/),
+  [bindings and variables](https://developers.cloudflare.com/pages/functions/bindings/).
+  Google's: [get a client ID](https://developers.google.com/identity/gsi/web/guides/get-google-api-clientid).
+  Ko-fi's: [webhooks](https://help.ko-fi.com/hc/en-us/articles/360004162298-Does-Ko-fi-have-an-API-or-webhook).
