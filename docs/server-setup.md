@@ -116,10 +116,14 @@ You do not need to create any tables. The server makes them the first time it ru
    - Agree to the policy and click **Create**.
 4. Open **Clients**: <https://console.developers.google.com/auth/clients> and click **"Create client"**.
 5. **Application type:** choose **Web application**. Name: `Unstuck web`.
-6. Under **"Authorized JavaScript origins"** click **Add URI** three times and paste these, one per box:
+6. Under **"Authorized JavaScript origins"** click **Add URI** four times and paste these, one per box
+   (the second one is your own server address from item 1, with no `/` on the end):
 
    ```
    https://vbatman08.github.io
+   ```
+   ```
+   https://unstuck-abc.pages.dev
    ```
    ```
    http://localhost
