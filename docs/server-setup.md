@@ -131,7 +131,19 @@ You do not need to create any tables. The server makes them the first time it ru
    Leave **"Authorized redirect URIs"** empty.
 7. Click **Create**. A box shows your **Client ID** (it ends in `.apps.googleusercontent.com`).
    **Copy it and write it down as item 2.** It is not a secret. You can ignore the "client secret".
-8. Open **Audience**: <https://console.developers.google.com/auth/audience>. If the publishing
+8. Open **Branding**: <https://console.developers.google.com/auth/branding> and fill in only these:
+
+   | Box | What to put |
+   |---|---|
+   | App logo | **leave empty** (uploading a logo is what triggers Google's verification form) |
+   | Application home page | `https://vbatman08.github.io/unstuck/` |
+   | Application privacy policy link | `https://vbatman08.github.io/unstuck/#/privacy` |
+   | Application terms of service link | leave empty (optional) |
+   | Authorized domains (if shown) | `vbatman08.github.io` |
+   | Developer contact information | your email |
+
+   Click **Save**.
+9. Open **Audience**: <https://console.developers.google.com/auth/audience>. If the publishing
    status says **Testing**, click **"Publish app"** and confirm, so people other than you can sign in.
    Unstuck only asks Google for the basic sign-in details, so you should not need to fill in a
    verification form. If Google insists on one, stop and tell Claude what it says.
