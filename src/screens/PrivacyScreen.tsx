@@ -2,6 +2,7 @@
 import { CONTACT_EMAIL } from '../config'
 import { relayAvailable, relayIsOwnServer } from '../lib/fetchFeed'
 import { accountsAvailable } from '../lib/account'
+import { IS_EXTENSION, SITE_URL } from '../ext/env'
 import '../features/settings/settings.css'
 import { Card, Text } from '../ui'
 
@@ -40,12 +41,60 @@ const SECTIONS: { title: string; body: string[]; list?: boolean }[] = [
             'Supporters have an account. We keep your Google account id, your email, a supporter code and the date you signed up.',
             'When you donate, Ko-fi sends us your email, name, amount, message and a transaction id. We keep only the transaction id, the email and the date. We read the message only to look for your supporter code, then drop it with the name and amount. We never see card details.',
             'If you donate on Ko-fi without signing in, we still keep that transaction id, email and date so the donation counts if you sign in later.',
-            "Google's sign-in script loads only when you press Sign in. The server runs on Cloudflare.",
+            IS_EXTENSION
+              ? 'You sign in with Google on the Unstuck website, not inside the extension. The server runs on Cloudflare.'
+              : "Google's sign-in script loads only when you press Sign in. The server runs on Cloudflare.",
             'Delete account (Setup > Support this) deletes your account, the donations credited to it and its daily counts.',
           ],
         },
       ]
     : []),
+  ...(IS_EXTENSION
+    ? [
+        {
+          title: 'This browser extension',
+          body: [
+            'Your plan is kept inside the extension, in this browser. It is separate from the plan on the website. Nothing is uploaded.',
+            'Removing the extension from Chrome deletes that plan. Download a backup first (History & backup).',
+            'The new tab page is replaced by Unstuck. To turn that off, remove or disable the extension at chrome://extensions.',
+          ],
+        },
+        {
+          title: 'What the extension can do, and why',
+          list: true,
+          body: [
+            'Storage: keeps your plan and settings inside the extension.',
+            ...(accountsAvailable() ? ['The Unstuck server address: used only for supporter sign-in and calendar link checks.'] : []),
+            ...(SITE_URL !== '' ? ['The Unstuck website: used only so the extension\'s small script there can hand over your plan or your sign-in when you ask.'] : []),
+            'Your school\'s Canvas site: asked for only when you connect it, and only that one site.',
+            'Notifications: asked for only when you turn reminders on.',
+          ],
+        },
+        {
+          title: 'Canvas in the extension',
+          body: [
+            'Sync Canvas now reads your upcoming assignments straight from your school\'s Canvas into this browser, using the login you already have there. We never see your Canvas password or your Canvas data. Nothing about it goes to our server.',
+          ],
+        },
+        ...(SITE_URL !== ''
+          ? [
+              {
+                title: 'The script on the website',
+                body: [
+                  'The extension adds a small script to the Unstuck website. It does nothing unless you pressed a button in the extension in the last 10 minutes. Then it copies your plan or your sign-in to the extension, and nothing else. It sends nothing anywhere else.',
+                ],
+              },
+            ]
+          : []),
+      ]
+    : [
+        {
+          title: 'Browser extension',
+          body: [
+            'There is an optional Unstuck browser extension. If you install it, its small script on this site can copy your plan or your sign-in to the extension, but only when you ask for that from the extension.',
+          ],
+        },
+      ]),
   {
     title: 'What we never do',
     list: true,
@@ -58,6 +107,7 @@ const SECTIONS: { title: string; body: string[]; list?: boolean }[] = [
         'Erasing removes your plan from this browser' +
         (relayIsOwnServer() ? ' and the random id used for calendar link checks' : '') +
         '.' +
+        (IS_EXTENSION ? ' It also disconnects Canvas.' : '') +
         (accountsAvailable()
           ? ' It also signs you out here. It does not delete a supporter account: that is the Delete account button in Support this. Your sign-in is never in a backup.'
           : ''),

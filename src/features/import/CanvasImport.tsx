@@ -1,5 +1,6 @@
 // Section A: assignments from Canvas.
 import { useEffect, useState } from 'react'
+import type { ReactNode } from 'react'
 import { RefreshCw } from 'lucide-react'
 import { canvasCandidates, parseIcs } from '../../engine/ics'
 import { dateOf, fmtDue, newId } from '../../engine/time'
@@ -8,7 +9,7 @@ import { navigate } from '../../lib/router'
 import { useNow, useStore } from '../../store'
 import { checkCanvasFeed } from '../sync/check'
 import { relativeTime } from '../sync/schedule'
-import { useSync } from '../sync/syncStore'
+import { CANVAS_SESSION_ID, useSync } from '../sync/syncStore'
 import type { CalendarFeed, EarlyDueRule, ImportCandidate } from '../../types'
 import { Button, Stack, Text, useToast } from '../../ui'
 import { FeedSource } from './FeedSource'
@@ -23,6 +24,8 @@ const RELAY = relayAvailable()
 interface Review {
   rows: ReviewRow[]
   url?: string
+  /** The rows came from the signed-in Canvas session, not a file or link: no saved link is created or touched. */
+  session?: boolean
   mapping: Record<string, string>
   rule: EarlyDueRule
 }
@@ -33,7 +36,12 @@ function lastChecked(checkedAt: number | undefined, lastImported: string | undef
   return Number.isFinite(at) ? relativeTime(at, Date.now()) : 'never'
 }
 
-export function CanvasImport() {
+export interface CanvasImportProps {
+  /** Extension only: a card shown first (above the saved-link and file options) while no review is open. It can open the review with candidates it found. */
+  top?: (api: { openSessionCandidates: (candidates: ImportCandidate[]) => void }) => ReactNode
+}
+
+export function CanvasImport({ top }: CanvasImportProps = {}) {
   const now = useNow()
   const state = useStore((s) => s.state)
   const act = useStore((s) => s.act)
@@ -49,7 +57,7 @@ export function CanvasImport() {
   const reviewRequested = useSync((s) => s.reviewRequested)
   const pending = useSync((s) => s.pending)
 
-  const openCandidates = (candidates: ImportCandidate[], url?: string) => {
+  const openCandidates = (candidates: ImportCandidate[], url?: string, session = false) => {
     const rule = state.settings.earlyDueRule
     const rows = applyRule(toRows(candidates), rule)
     if (rows.length === 0) {
@@ -59,7 +67,7 @@ export function CanvasImport() {
     setError('')
     setNote('')
     setLimited(null)
-    setReview({ rows, url, rule, mapping: initialMapping(rows, state.courses) })
+    setReview({ rows, url, session, rule, mapping: initialMapping(rows, state.courses) })
   }
 
   const open = (text: string, url?: string) => openCandidates(canvasCandidates(parseIcs(text), state, now), url)
@@ -68,7 +76,8 @@ export function CanvasImport() {
   useEffect(() => {
     if (!reviewRequested) return
     useSync.getState().clearReviewRequest()
-    if (pending && feed?.url) openCandidates(pending.candidates, feed.url)
+    if (pending?.feedId === CANVAS_SESSION_ID) openCandidates(pending.candidates, undefined, true)
+    else if (pending && feed?.url) openCandidates(pending.candidates, feed.url)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [reviewRequested])
 
@@ -108,8 +117,9 @@ export function CanvasImport() {
     const updated = rows.filter((r) => r.include && r.existingTaskId).length
     act.confirmImport({ candidates: toCandidates(rows), courseMap, today: dateOf(now) })
     const existing = state.feeds.find((f) => f.kind === 'canvas')
-    if (existing) act.updateFeed({ id: existing.id, patch: { lastImported: now, ...(review.url ? { url: review.url } : {}) } })
-    else if (review.url) act.addFeed({ id: newId(), kind: 'canvas', label: 'Canvas', url: review.url, lastImported: now })
+    // Rows read from the Canvas login have no saved link to update or create.
+    if (existing && !review.session) act.updateFeed({ id: existing.id, patch: { lastImported: now, ...(review.url ? { url: review.url } : {}) } })
+    else if (!existing && review.url) act.addFeed({ id: newId(), kind: 'canvas', label: 'Canvas', url: review.url, lastImported: now })
     const parts = [added > 0 ? `Added ${added} ${added === 1 ? 'assignment' : 'assignments'}` : '', updated > 0 ? `updated ${updated} due ${updated === 1 ? 'date' : 'dates'}` : ''].filter(Boolean)
     const msg = parts.join(', ')
     toast.show(msg ? msg.charAt(0).toUpperCase() + msg.slice(1) : 'Import saved')
@@ -147,6 +157,7 @@ export function CanvasImport() {
         </>
       ) : (
         <>
+          {top ? top({ openSessionCandidates: (c) => openCandidates(c, undefined, true) }) : null}
           {feed?.url && RELAY ? (
             <div className="imp-checkline">
               <Text>

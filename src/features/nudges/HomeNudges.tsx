@@ -5,6 +5,7 @@ import { downloadBackup } from '../../lib/backup'
 import { shouldShowSupportAsk } from '../../engine/messages'
 import { dateOf } from '../../engine/time'
 import type { ISODate } from '../../types'
+import { IS_EXTENSION } from '../../ext/env'
 import { useInstallPrompt } from '../../lib/install'
 import { useNow, useSchedule, useStore } from '../../store'
 import { Button, Card, Stack, Text } from '../../ui'
@@ -62,7 +63,8 @@ export function HomeNudges() {
   const taskCount = state.tasks.length
   void tick
 
-  const canShowInstall = canInstall || isIos
+  // The extension is already installed: never offer "add to home screen" there.
+  const canShowInstall = !IS_EXTENSION && (canInstall || isIos)
   const showInstall =
     canShowInstall &&
     shouldOfferInstall({ taskCount, openDays: openDays.length, standalone: isStandalone, dismissed: read(INSTALL_DISMISSED_KEY) === '1' })

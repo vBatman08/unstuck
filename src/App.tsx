@@ -1,6 +1,6 @@
 // App shell: one centred page, no tab bar or rail. Routes pick a view of MainPage, the Setup page or Privacy.
 // First run shows Onboarding; afterwards Setup is one button in the header.
-import { useEffect, useRef } from 'react'
+import { Suspense, lazy, useEffect, useRef } from 'react'
 import { accountsAvailable, isSupporter, useAccount } from './lib/account'
 import { useRoute, viewForRoute } from './lib/router'
 import { useNow, useStore } from './store'
@@ -14,6 +14,16 @@ import PrivacyScreen from './screens/PrivacyScreen'
 import SetupPage from './screens/SetupPage'
 
 const THEME_FLAG = 'unstuck:theme-v2'
+
+// The build-time test is written out here (not through IS_EXTENSION) so the bundler drops the import() and
+// does not emit an unused chunk into the website build.
+// Extension only: takes the plan or sign-in the website script hands over. Loaded lazily so the website build never includes it.
+const ExtBridge = import.meta.env.VITE_TARGET === 'extension' ? lazy(() => import('./ext/bridge/ExtBridge')) : null
+const bridge = ExtBridge ? (
+  <Suspense fallback={null}>
+    <ExtBridge />
+  </Suspense>
+) : null
 
 export default function App() {
   const route = useRoute()
@@ -85,6 +95,7 @@ export default function App() {
     return (
       <>
         <Onboarding />
+        {bridge}
         <ToastHost />
       </>
     )
@@ -99,6 +110,7 @@ export default function App() {
       <main id="main" className="app-main" ref={mainRef} tabIndex={-1}>
         {view === 'setup' ? <SetupPage /> : view === 'privacy' ? <PrivacyScreen /> : <MainPage />}
       </main>
+      {bridge}
       <ToastHost />
     </div>
   )

@@ -460,3 +460,211 @@ fetch, crypto.subtle) so the same code runs in Cloudflare and in the Vite dev mi
   minutes ago) and every 60 minutes while the tab is visible; keep "last checked" outside
   `AppState`; show the banner described above when there is something to review.
 - Privacy page and About text describe all of the above in plain words.
+
+# Revision 5 — browser extension (Chrome), alongside the website
+
+The website stays exactly as it is. The extension is a second build of the same app from the same
+`src/`, loaded in Chrome (and other Chromium browsers). No scheduling change. No engine change.
+Product rules (no ads, no selling data, no pop-ups asking for money, as little personal data as
+possible, tone rules) apply unchanged.
+
+## Product rules
+
+| | Decision |
+|---|---|
+| New tab | Opening a new tab shows the full Unstuck app (Today on top), from the extension's own files. Works offline. |
+| Toolbar popup | Small page: today's to-do rows with check circles, one summary line, "Open full plan". No editing, no menus. |
+| Where the plan lives | In the extension's own browser storage (`localStorage` of the extension origin, same keys as the website). It is a separate plan from the website's. Nothing is uploaded. |
+| Bringing the website plan over | One button, on request only: "Copy my plan from the website". Opens the website; the extension's own small script on that page hands the plan to the extension; the person confirms before anything is replaced. |
+| Canvas, signed in | The person types their school's Canvas address once and allows the extension to read that one site. "Sync Canvas now" then reads upcoming assignments straight from Canvas using the browser's existing Canvas login. Nothing passes through our server. No daily limit. File and link import stay available. |
+| Free vs supporter | Free: "Sync Canvas now" button, as often as they like. Supporter: synced for them when a new tab opens (if the last sync was over 30 minutes ago) and every 60 minutes while an Unstuck page is visible. Same rule as Revision 4: an automatic sync never saves anything, it shows the banner with "Review". |
+| Sign-in | Google's button cannot run inside an extension page. The Support card says "Sign in on the Unstuck website"; it opens the website, the person signs in there, and the same small script hands the session to the extension. Sign out and Delete account work inside the extension. |
+| Permissions asked at install | `storage` only, plus the Unstuck server address and the Unstuck website (fixed hosts). The Canvas site is asked for when the person connects it. Notifications are asked for when reminders are turned on. |
+| Not in this revision | Background sync while no Unstuck page is open, toolbar badge counts, Firefox/Safari builds, two-way sync between website and extension, Web Store listing. |
+
+## Build
+
+- `npm run build:ext` writes a loadable unpacked extension to `dist-ext/` (git-ignored).
+  `npm run dev:ext` serves the same two pages in an ordinary tab on port 5175 for testing
+  (`/newtab.html`, `/popup.html`), with the dev API middleware and the Canvas mock below.
+  `npm run build` and the website are unaffected (no extension code runs there: everything is
+  behind `IS_EXTENSION`, a build-time constant, so it is dropped from the website bundle).
+- `vite.ext.config.ts`: no PWA plugin, two HTML entries (`newtab.html`, `popup.html`),
+  `define` sets `import.meta.env.VITE_TARGET` to `'extension'`, relative asset paths, no inline
+  scripts in the built HTML (MV3 forbids them). It reuses `apiDev` from `vite.config.ts`
+  (export it) and adds `canvasMock()` from `dev-api/canvasMock.ts`.
+- `extension/`: `newtab.html`, `popup.html`, `manifest.base.json`, `public/` (icons 16/32/48/128
+  made from the existing icon, `theme-boot.js`, `bridge.js`). The build writes
+  `dist-ext/manifest.json` from the base plus env values:
+  ```jsonc
+  {
+    "manifest_version": 3, "name": "Unstuck", "version": "0.1.0",
+    "description": "A calm schedule planner for students: today's plan on every new tab.",
+    "icons": { "16": "...", "32": "...", "48": "...", "128": "..." },
+    "action": { "default_popup": "popup.html", "default_title": "Unstuck: today's tasks" },
+    "chrome_url_overrides": { "newtab": "newtab.html" },
+    "permissions": ["storage"],
+    "optional_permissions": ["notifications"],
+    "host_permissions": ["<origin of VITE_API_URL>/*"],          // omitted when VITE_API_URL is blank
+    "optional_host_permissions": ["https://*/*"],
+    "content_scripts": [{ "matches": ["<VITE_SITE_URL>*"], "js": ["bridge.js"], "run_at": "document_idle" }]  // omitted when VITE_SITE_URL is blank
+  }
+  ```
+  No service worker. `.env.production` gains `VITE_SITE_URL=https://vbatman08.github.io/unstuck/`.
+- `theme-boot.js` (classic script, first thing in `<head>` of both pages): reads
+  `localStorage['unstuck:v1']`, and sets `data-theme` on `<html>` before first paint so a dark
+  theme never flashes white. Any error: do nothing.
+- CI: the deploy workflow also runs `npm run build:ext` (build check only, nothing published).
+
+## Shared contracts (`src/ext/`)
+
+```ts
+// src/ext/env.ts
+export const IS_EXTENSION: boolean            // import.meta.env.VITE_TARGET === 'extension'
+export const SITE_URL: string                 // import.meta.env.VITE_SITE_URL ?? ''  (ends with '/')
+
+// src/ext/browser.ts — the only file that touches the `chrome` global.
+export interface ExtApi {
+  requestOrigin(origin: string): Promise<boolean>     // optional host permission; call from a click
+  hasOrigin(origin: string): Promise<boolean>
+  removeOrigin(origin: string): Promise<void>
+  requestNotifications(): Promise<boolean>            // optional "notifications" permission; from a click
+  storageGet(key: string): Promise<unknown>           // chrome.storage.local
+  storageSet(key: string, value: unknown): Promise<void>
+  storageRemove(key: string): Promise<void>
+  onStorageChanged(cb: (key: string, newValue: unknown) => void): () => void
+  openTab(url: string): void                          // chrome.tabs.create
+  pageUrl(path: string): string                       // chrome.runtime.getURL, e.g. pageUrl('newtab.html#/setup')
+}
+/** Real API inside the extension; in `npm run dev:ext` (no chrome.runtime.id) a stand-in backed by
+ *  localStorage keys `extdev:<key>` (+ the `storage` event) that grants every request, so the
+ *  pages can be tested in an ordinary tab; null on the website. */
+export function extApi(): ExtApi | null
+```
+
+- `origin` is always `https://host[:port]` with no path; the permission pattern is `origin + '/*'`.
+- Website code may import `IS_EXTENSION`; anything else under `src/ext/` is imported only from
+  code guarded by `IS_EXTENSION` (or lazily), so the website bundle does not grow.
+- Extension pages call the Unstuck server directly (the manifest host permission makes CORS
+  unnecessary); `API_BASE` must be the absolute `VITE_API_URL` in the extension build. In
+  `dev:ext` it is `/api` as on the website.
+
+## New tab page (`extension/newtab.html`, `src/ext/newtab.tsx`)
+
+- Renders the same `<App />` as the website. `<title>Unstuck</title>`. Hash routes work as they are.
+- Extension-only differences inside the app, all behind `IS_EXTENSION`:
+  - No "install this app" nudges.
+  - Reminders: turning one on calls `requestNotifications()` first, then the existing flow. If
+    notifications are still not allowed, the existing "blocked" wording is shown.
+  - Onboarding's first screen gets one quiet secondary action: "I already use Unstuck on the
+    website: copy my plan" (same flow as below).
+
+## Toolbar popup (`extension/popup.html`, `src/ext/popup/`)
+
+- Width 380px, height grows with content up to 560px then scrolls. Same tokens/theme. Shares the
+  store, so a check here shows on an open new tab page at once (the store already listens for the
+  `storage` event) and the other way round.
+- Content, top to bottom:
+  1. "Today · <date>" and an "Open full plan" button (`openTab(pageUrl('newtab.html'))`, then
+     closes the popup).
+  2. The Today card's muted line: "<work time> of work time · <done> done · <planned> still planned".
+  3. "To do" rows for today, in the same order as the Today card, each with the same check circle
+     and the same check-off behaviour (including the Undo toast). Title, class tag, minutes. No ⋯
+     menu, no timer, no editing.
+  4. If today has unchecked earlier homework: one line "<n> earlier homework not checked off" that
+     opens the full plan.
+  5. If the top coach message is a warning: its text, one line, opens the full plan. No fix buttons.
+  6. "<n> done today" when n > 0.
+- States: not set up yet -> "Set up Unstuck to see today's plan here." + "Open Unstuck".
+  Day closed ("I'm done for today") or nothing planned -> the Today card's own wording for that
+  state + "Open full plan". Never a blank popup.
+- The popup never asks for permissions and never shows Setup, sign-in or donation text.
+
+## Canvas, signed in (`src/ext/canvas/`)
+
+- Saved outside `AppState`, in `localStorage['unstuck:canvas']`: `{ origin: string, name?: string }`.
+  Never in a backup. Source id for `useSync.lastChecked`: `'canvas-session'`.
+- `normalizeCanvasAddress(input): { ok: true; origin: string } | { ok: false; error: string }`.
+  Accepts `school.instructure.com`, `canvas.school.edu`, or a pasted full Canvas URL; forces
+  https; rejects empty input, other schemes, IP addresses, `localhost` (allowed only in
+  `import.meta.env.DEV`), and hosts without a dot.
+- Connect (from a click, in Setup > Import on the new tab page): `requestOrigin(origin)`; if
+  refused: "Unstuck can't read Canvas without that permission. Nothing was changed." Then
+  `GET <origin>/api/v1/users/self` with `credentials: 'include'`, `Accept: application/json`:
+  signed in -> save and show "Connected to <host>" (+ the person's first name if given);
+  not signed in -> "You're not signed in to Canvas in this browser. Open Canvas, sign in, then
+  press Connect again." with an "Open Canvas" button; anything else -> "That address didn't
+  answer like Canvas. Check it and try again." If the person is sure they are signed in, one more
+  line: "Some browser settings block this (third-party cookies off). You can still use a Canvas
+  calendar link or file below."
+- Read: `GET <origin>/api/v1/planner/items?start_date=<today, start of local day, as UTC ISO>&end_date=<today + 120 days>&per_page=100`,
+  following `Link: rel="next"` for at most 10 pages and only to the same origin. Strip a leading
+  `while(1);` before parsing. 15 s timeout per request. Never log bodies.
+- Map each planner item to the engine's existing `IcsEvent` and reuse `canvasCandidates`
+  unchanged, so the due-date rule, kind guessing, ignore list and duplicate handling are the same
+  as for a file: `uid` = `event-assignment-<assignment id>` (the id Canvas's own calendar feed
+  uses, so a task imported from a file or link is recognised, not duplicated),
+  `summary` = `<title> [<context_name>]`, `start` = the due time as local `ISODateTime`,
+  `allDay` false, `url` = the item's link. Keep only graded things with a due date (assignments,
+  and quizzes/discussions that have an assignment id). Leave out items the student has already
+  submitted or that are excused, and items they marked complete in Canvas's own planner.
+  The mapper is a pure function with tests over fixture JSON.
+- "Sync Canvas now" (everyone, no limit): runs the read and behaves like Revision 4's
+  "Check Canvas now": opens the existing review screen with what is new or changed, or says
+  "Canvas has nothing new." Not signed in any more -> the not-signed-in message above.
+- Automatic (supporters): `useCanvasAutoCheck` uses the Canvas session when one is connected
+  (it wins over a saved link), same timing constants, sets the same banner. Failures are silent.
+- `src/features/sync/check.ts` is generalised so both sources share one code path; the existing
+  link behaviour and its tests stay as they are.
+- "Disconnect Canvas": removes `unstuck:canvas`, the `lastChecked` entry and the host permission.
+  Exported `forgetCanvasSession(): Promise<void>` does exactly that; "Erase everything" calls it.
+- Setup: the Import row counts a connected Canvas as set up ("Canvas connected").
+- `dev-api/canvasMock.ts` exports `canvasMock(): Plugin`: in `dev:ext` only, answers
+  `/api/v1/users/self` and `/api/v1/planner/items` on the dev server's own origin with realistic
+  fixture data (two pages, one submitted item, one quiz, one ungraded page, the `while(1);`
+  prefix). A dev-only `POST /api/v1/_mock { signedIn: boolean }` switches it between signed in and
+  answering 401, for testing. In `dev:ext` the Canvas address
+  `localhost:5175` connects to this mock over http.
+
+## Website bridge (`extension/public/bridge.js`, `src/ext/bridge/`)
+
+- `bridge.js` is a small classic content script that runs only on `VITE_SITE_URL` pages. It does
+  nothing unless the extension asked: it reads `chrome.storage.local['bridge:want']` =
+  `{ what: 'plan' | 'account', at: <ms> }` and ignores it when older than 10 minutes.
+  - `plan`: read the page's `localStorage['unstuck:v1']`, write
+    `chrome.storage.local['bridge:plan'] = { at, json: string | null }`, remove `bridge:want`.
+  - `account`: check `localStorage['unstuck:account']` now and once a second (while the want is
+    fresh); when it holds a session, write `bridge:account = { at, json }` and remove `bridge:want`.
+  - After handing over, show one small fixed line at the bottom of the page: "Sent to the Unstuck
+    extension. You can close this tab." (plain DOM, no framework, removed after 8 s).
+  - It never sends anything anywhere else, never writes the page's storage, never runs otherwise.
+- Extension side (`useBridge()` mounted once in `App` when `IS_EXTENSION`):
+  - `askSite('plan' | 'account')`: set `bridge:want`, `openTab(SITE_URL + '#/setup')`.
+  - On `bridge:account`: validate with the existing `parseStoredSession`, adopt it in
+    `useAccount` (a new `adopt(account)` action that stores it then calls `refresh()`; a 401 signs
+    out as usual), remove the key, toast "Signed in as <email>."
+  - On `bridge:plan`: validate with `normalizeState`. `json` null or invalid -> toast "No plan was
+    found on the website in this browser." Otherwise a confirm dialog: "Replace the plan in this
+    extension with the one from the website? The website plan has <n> tasks. The plan here has
+    <m>." Buttons "Replace" / "Keep this one". Replace swaps the store state (settings.supporter
+    is recomputed by the existing effect). Remove the key either way.
+- Support card in the extension: states (c) and (d) are unchanged. State (b) replaces Google's
+  button with a "Sign in on the Unstuck website" button and the line "The website opens in a new
+  tab. Sign in there with Google and this extension picks it up. Then you can close that tab."
+  The comparison table's Canvas row reads, in the extension: Free "Press "Sync Canvas now", as
+  often as you like"; Supporter "Synced for you when a new tab opens and every hour while
+  Unstuck is open".
+- History & backup, in the extension: a "Copy my plan from the website" button with one line
+  "Opens the website and copies the plan saved in this browser. You confirm before anything is
+  replaced.", and the note "This plan is kept inside the extension. Removing the extension from
+  Chrome deletes it, so download a backup first."
+
+## Words
+
+- Privacy page and About gain an extension section (shown when `IS_EXTENSION`; the website's
+  privacy page gets one short paragraph saying the extension exists and what its script on this
+  site does): what is stored where, each permission and why, that Canvas data goes straight from
+  the school's Canvas to this browser, that the website script only acts when asked.
+- `docs/extension.md`: plain click-by-click steps to load `dist-ext` in Chrome for testing
+  (chrome://extensions, Developer mode, "Load unpacked"), what to try, how to update after a
+  change, how to remove it, and a short "putting it on the Chrome Web Store later" section.

@@ -17,6 +17,7 @@ import '../features/settings/settings.css'
 import { isSupporter, useAccount } from '../lib/account'
 import { dateOf, nowLocal } from '../engine/time'
 import { navigate, useRoute, useRouteQuery } from '../lib/router'
+import { useSync } from '../features/sync/syncStore'
 import { useStore } from '../store'
 import { Button, Card, Disclosure, SectionHeader, THEMES, Text } from '../ui'
 
@@ -73,12 +74,13 @@ export default function SetupPage() {
   const feeds = useStore((s) => s.state.feeds)
   const tasks = useStore((s) => s.state.tasks)
   const busy = useStore((s) => s.state.busy)
+  const canvasConnected = useSync((s) => s.session !== null)
 
   const themeName = THEMES.find((t) => t.id === settings.theme)?.name ?? 'Light'
   const remindersOn = settings.reminders.blockStart || settings.reminders.fallingBehind
   const n = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`
 
-  const imp = importSummary(feeds.length, tasks.filter((t) => t.source.type === 'canvas').length, busy.length, tasks.length)
+  const imp = importSummary(feeds.length, tasks.filter((t) => t.source.type === 'canvas').length, busy.length, tasks.length, canvasConnected)
   const account = useAccount((s) => s.account)
   const supporterNow = isSupporter(account, dateOf(nowLocal()))
 

@@ -153,4 +153,84 @@ describe('account store', () => {
     expect(store.getState().busy).toBe(false)
     expect(storage.data[ACCOUNT_KEY]).toBeUndefined()
   })
+  it('adopt keeps the handed-over session and checks it with the server', async () => {
+    const storage = fakeStorage()
+    const f = vi.fn(async () => json(200, { email: acct.email, supporterUntil: '2027-12-03', code: acct.code }))
+    const store = createAccountStore({ apiBase: '/api', fetch: f as unknown as typeof fetch, storage })
+    await store.getState().adopt({ ...acct, supporterUntil: null })
+    expect(store.getState().account).toEqual(acct)
+    expect(JSON.parse(storage.data[ACCOUNT_KEY])).toEqual(acct)
+    expect((f.mock.calls[0] as unknown[])[0]).toBe('/api/me')
+    expect(((f.mock.calls[0] as unknown[])[1] as RequestInit).headers).toEqual({ Authorization: 'Bearer tok' })
+  })
+  it('adopt of a session the server refuses signs out as usual', async () => {
+    const storage = fakeStorage()
+    const store = createAccountStore({ apiBase: '/api', fetch: (async () => json(401, { error: 'x' })) as unknown as typeof fetch, storage })
+    await store.getState().adopt(acct)
+    expect(store.getState().account).toBeNull()
+    expect(storage.data[ACCOUNT_KEY]).toBeUndefined()
+  })
+  it('adopt does nothing when there is no server', async () => {
+    const f = vi.fn()
+    const storage = fakeStorage()
+    const store = createAccountStore({ apiBase: '', fetch: f as unknown as typeof fetch, storage })
+    await store.getState().adopt(acct)
+    expect(store.getState().account).toBeNull()
+    expect(storage.data[ACCOUNT_KEY]).toBeUndefined()
+    expect(f).not.toHaveBeenCalled()
+  })
+  it('adopt keeps a network error from signing anyone out', async () => {
+    const store = createAccountStore({ apiBase: '/api', fetch: (async () => { throw new TypeError('offline') }) as unknown as typeof fetch, storage: fakeStorage() })
+    await store.getState().adopt(acct)
+    expect(store.getState().account).toEqual(acct)
+  })
+  it('a sign-in still in flight cannot undo an adopted session', async () => {
+    const storage = fakeStorage()
+    let release!: (r: Response) => void
+    const calls: string[] = []
+    const f = vi.fn((url: string) => {
+      calls.push(url)
+      if (url.endsWith('/me')) return Promise.resolve(json(200, { email: acct.email, supporterUntil: null, code: acct.code }))
+      return new Promise<Response>((r) => (release = r))
+    })
+    const store = createAccountStore({ apiBase: '/api', fetch: f as unknown as typeof fetch, storage })
+    const pending = store.getState().signIn('cred')
+    await store.getState().adopt(acct)
+    release(json(200, { ...acct, token: 'other', email: 'other@b.co' }))
+    await pending
+    expect(store.getState().account?.token).toBe('tok')
+    expect(JSON.parse(storage.data[ACCOUNT_KEY]).token).toBe('tok')
+  })
+  it('a refresh still in flight for the old account cannot undo an adopted one', async () => {
+    const storage = fakeStorage({ [ACCOUNT_KEY]: JSON.stringify({ ...acct, token: 'old', email: 'old@b.co' }) })
+    let release!: (r: Response) => void
+    const f = vi.fn((_url: string, init?: RequestInit) => {
+      const auth = (init?.headers as Record<string, string> | undefined)?.Authorization
+      if (auth === 'Bearer old') return new Promise<Response>((r) => (release = r))
+      return Promise.resolve(json(200, { email: acct.email, supporterUntil: null, code: acct.code }))
+    })
+    const store = createAccountStore({ apiBase: '/api', fetch: f as unknown as typeof fetch, storage })
+    const oldRefresh = store.getState().refresh()
+    await store.getState().adopt(acct)
+    release(json(401, { error: 'x' }))
+    await oldRefresh
+    expect(store.getState().account?.token).toBe('tok')
+    expect(JSON.parse(storage.data[ACCOUNT_KEY]).token).toBe('tok')
+  })
+  it('a delete still in flight for the old account cannot sign out an adopted one', async () => {
+    const storage = fakeStorage({ [ACCOUNT_KEY]: JSON.stringify({ ...acct, token: 'old', email: 'old@b.co' }) })
+    let release!: (r: Response) => void
+    const f = vi.fn((_url: string, init?: RequestInit) =>
+      init?.method === 'DELETE'
+        ? new Promise<Response>((r) => (release = r))
+        : Promise.resolve(json(200, { email: acct.email, supporterUntil: null, code: acct.code })),
+    )
+    const store = createAccountStore({ apiBase: '/api', fetch: f as unknown as typeof fetch, storage })
+    const pending = store.getState().deleteAccount()
+    await store.getState().adopt(acct).catch(() => undefined)
+    release(json(200, {}))
+    await pending
+    expect(store.getState().busy).toBe(false)
+    expect(store.getState().account?.token).toBe('tok')
+  })
 })

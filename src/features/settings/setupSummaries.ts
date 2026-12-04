@@ -13,18 +13,20 @@ export function dueRuleSummary(rule: Pick<EarlyDueRule, 'enabled' | 'cutoff' | '
 
 /**
  * Import row. "Not set up" (amber, eligible for "Start here") only when nothing at all has been
- * imported and no tasks exist. Someone who added work by hand and never imported sees a muted "not used".
+ * imported and no tasks exist. A connected Canvas (extension) counts as set up. Someone who added work by hand and never imported sees a muted "not used".
  */
 export function importSummary(
   feeds: number,
   canvasTasks: number,
   busy: number,
   totalTasks = 0,
+  canvasConnected = false,
 ): { set: boolean; unused: boolean; text: string } {
-  if (feeds === 0 && canvasTasks === 0 && busy === 0) {
+  if (feeds === 0 && canvasTasks === 0 && busy === 0 && !canvasConnected) {
     return totalTasks > 0 ? { set: false, unused: true, text: 'not used' } : { set: false, unused: false, text: 'nothing imported yet' }
   }
   const parts: string[] = []
+  if (canvasConnected) parts.push('Canvas connected')
   if (canvasTasks > 0) parts.push(n(canvasTasks, 'Canvas assignment', 'Canvas assignments'))
   if (busy > 0) parts.push(n(busy, 'busy time', 'busy times'))
   if (parts.length === 0) parts.push(n(feeds, 'saved link', 'saved links'))

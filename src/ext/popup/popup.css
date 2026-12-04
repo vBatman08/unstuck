@@ -1,0 +1,28 @@
+/* Toolbar popup layout. Colours and spacing come from the shared tokens, so every theme works. */
+html, body { margin: 0; }
+body { width: 380px; min-width: 380px; }
+
+.px-popup { position: relative; background: var(--bg); color: var(--text); }
+.px-scroll { max-height: 560px; overflow-y: auto; padding: var(--space-4); box-sizing: border-box; }
+
+.px-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
+.px-title { margin: 0; font-size: var(--fs-lg); min-width: 0; }
+.px-head .u-btn { flex: none; }
+.px-muted { margin: var(--space-1) 0 0; font-size: var(--fs-sm); color: var(--text-muted); }
+.px-text { margin: 0 0 var(--space-3); }
+.px-empty { margin-top: var(--space-4); }
+.px-setup { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-2); }
+.px-sec { margin: var(--space-4) 0 var(--space-1); font-size: var(--fs-sm); color: var(--text-muted); font-weight: 600; }
+
+.px-popup .it-row-title { overflow-wrap: anywhere; }
+
+.px-link {
+  display: flex; align-items: center; gap: var(--space-2); width: 100%; min-height: 44px;
+  margin-top: var(--space-3); padding: var(--space-2) var(--space-3); box-sizing: border-box;
+  border: 1px solid var(--border); border-radius: var(--radius-md, 8px);
+  background: transparent; color: var(--text); font: inherit; font-size: var(--fs-sm); text-align: left; cursor: pointer;
+}
+.px-link:hover { background: var(--surface-2, var(--surface)); }
+.px-link svg { flex: none; width: 16px; height: 16px; }
+.px-clamp { overflow: hidden; display: -webkit-box; -webkit-line-clamp: 1; line-clamp: 1; -webkit-box-orient: vertical; }
+.px-done { margin-top: var(--space-4); }

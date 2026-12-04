@@ -6,14 +6,33 @@ import { dateOf, nowLocal } from '../../engine/time'
 import { GOOGLE_CLIENT_ID, SUPPORT_URL } from '../../config'
 import { accountsAvailable, isSupporter, useAccount } from '../../lib/account'
 import { renderGoogleButton } from '../../lib/google'
-import { Badge, Button, Stack, Text, TextInput } from '../../ui'
+import { IS_EXTENSION } from '../../ext/env'
+import { askSiteLazy } from '../../ext/bridge/lazy'
+import { Badge, Button, Stack, Text, TextInput, useToast } from '../../ui'
 import { fmtLongDate } from './setupSummaries'
 
-const COMPARE: { what: string; free: string; supporter: string }[] = [
+interface CompareRow {
+  what: string
+  free: string
+  supporter: string
+}
+
+const COMPARE: CompareRow[] = [
   { what: 'Planning, templates, reminders, backup, file import', free: 'Yes', supporter: 'Yes' },
   { what: 'Canvas from a saved link', free: 'Press "Check Canvas now", 3 a day', supporter: 'Checked for you when the app opens and every hour while it is open, up to 100 a day' },
   { what: 'Themes', free: 'Match my device, Light, Dark', supporter: 'Also Dusk, Forest, Paper and High contrast, plus the check-off sound' },
 ]
+
+// In the extension Canvas is read straight from the school's Canvas, so the row says that instead.
+const EXTENSION_CANVAS_ROW: CompareRow = {
+  what: 'Canvas',
+  free: 'Press "Sync Canvas now", as often as you like',
+  supporter: 'Synced for you when a new tab opens and every hour while Unstuck is open',
+}
+
+function compareRows(): CompareRow[] {
+  return IS_EXTENSION ? COMPARE.map((r) => (r.what === 'Canvas from a saved link' ? EXTENSION_CANVAS_ROW : r)) : COMPARE
+}
 
 function Compare() {
   return (
@@ -26,7 +45,7 @@ function Compare() {
         </tr>
       </thead>
       <tbody>
-        {COMPARE.map((r) => (
+        {compareRows().map((r) => (
           <tr key={r.what}>
             <th scope="row">{r.what}</th>
             <td data-label="Free">{r.free}</td>
@@ -69,6 +88,41 @@ function DevSignIn() {
         <Button type="submit" variant="secondary" disabled={busy || !devEmail.trim()}>Dev sign-in</Button>
       </div>
     </form>
+  )
+}
+
+/** Extension only: Google's button can't run here, so sign-in happens on the website and is handed over. */
+function ExtensionSignIn() {
+  const toast = useToast()
+  return (
+    <Stack gap={3}>
+      {GOOGLE_CLIENT_ID === '' && !import.meta.env.DEV ? (
+        <Text variant="small" muted>Sign-in is not open yet.</Text>
+      ) : (
+        <>
+          <div>
+            <Button
+              variant="secondary"
+              icon={<ExternalLink aria-hidden="true" />}
+              onClick={() => {
+                void askSiteLazy('account').then((ok) => {
+                  if (!ok) toast.show("Couldn't open the website from here.")
+                })
+              }}
+            >
+              Sign in on the Unstuck website
+            </Button>
+          </div>
+          <Text variant="small">
+            The website opens in a new tab. Sign in there with Google and this extension picks it up. Then you can close that tab.
+          </Text>
+        </>
+      )}
+      {import.meta.env.DEV && GOOGLE_CLIENT_ID === '' ? <DevSignIn /> : null}
+      <Text variant="small" muted>
+        Signing in is only for supporters. If you sign in, we keep your Google account id and email so we can match a donation to you. Nothing else from Google, and none of your plan.
+      </Text>
+    </Stack>
   )
 }
 
@@ -193,7 +247,9 @@ export function SupportCard() {
         </div>
         <Text>Supporter until {fmtLongDate(account.supporterUntil)}. Thank you.</Text>
         <Text variant="small" muted>
-          You get automatic Canvas checks (when the app opens and every hour while it is open, up to 100 a day), the extra themes and the check-off sound. Signed in as {account.email}.
+          {IS_EXTENSION
+            ? `You get Canvas synced for you when a new tab opens and every hour while Unstuck is open, the extra themes and the check-off sound. Signed in as ${account.email}.`
+            : `You get automatic Canvas checks (when the app opens and every hour while it is open, up to 100 a day), the extra themes and the check-off sound. Signed in as ${account.email}.`}
         </Text>
         {errorLine}
         <AccountActions />
@@ -238,7 +294,7 @@ export function SupportCard() {
       <Text>Everything that plans your work is free, with no account. If you donate, an account is how we know it was you, so supporters get automatic Canvas checks, extra themes and the check-off sound.</Text>
       <Compare />
       {errorLine}
-      <SignIn />
+      {IS_EXTENSION ? <ExtensionSignIn /> : <SignIn />}
     </Stack>
   )
 }

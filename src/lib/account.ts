@@ -20,6 +20,7 @@ export interface AccountState {
   error: string | null
   signIn(credential: string): Promise<void>
   devSignIn(email: string): Promise<void>
+  adopt(account: Account): Promise<void>
   refresh(): Promise<void>
   signOut(): void
   deleteAccount(): Promise<void>
@@ -163,6 +164,15 @@ export function createAccountStore(deps: AccountDeps): UseBoundStore<StoreApi<Ac
       error: null,
       signIn: (credential) => signInWith('/auth/google', { credential }, "Google's sign-in did not go through. Try again."),
       devSignIn: (email) => signInWith('/dev/login', { email }, 'Dev sign-in was refused.'),
+      // A session handed over by the website bridge: keep it as signIn would, then check it with the server.
+      // The caller makes sure the person asked for this. Bumping signOutCount cancels a sign-in still in flight.
+      async adopt(account) {
+        if (deps.apiBase === '') return
+        signOutCount++
+        save(account)
+        set({ account, busy: false, error: null })
+        await get().refresh()
+      },
       async refresh() {
         const current = get().account
         if (deps.apiBase === '' || !current || get().busy) return
@@ -205,6 +215,10 @@ export function createAccountStore(deps: AccountDeps): UseBoundStore<StoreApi<Ac
         try {
           const { url, init } = buildRequest(deps.apiBase, '/me', { method: 'DELETE', token: current.token })
           const res = await deps.fetch(url, init)
+          if (get().account?.token !== current.token) {
+            set({ busy: false })
+            return
+          }
           if (res.ok || res.status === 401) {
             set({ ...signedOut(), busy: false })
             return

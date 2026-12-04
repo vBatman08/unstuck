@@ -54,6 +54,18 @@ file upload. Setup is in `docs/server-setup.md`. Once the server is up, put its 
 Google client id and the Ko-fi link in `.env.production` (`VITE_API_URL`, `VITE_GOOGLE_CLIENT_ID`,
 `VITE_SUPPORT_URL`; all public, no secrets).
 
+## Browser extension
+
+A Chrome extension built from the same code: Unstuck on every new tab, plus a small toolbar popup
+with today's to-do list. Its plan lives inside the extension and is separate from the website's.
+
+```bash
+npm run build:ext   # loadable extension in dist-ext/
+npm run dev:ext     # the two pages in an ordinary tab on port 5175 (/newtab.html, /popup.html)
+```
+
+Click-by-click steps are in `docs/extension.md`. The contract is the "Revision 5" section of `SPEC.md`.
+
 ## How it is put together
 
 - `src/engine/` — the rules: scheduler, coach messages, templates, calendar import. Pure

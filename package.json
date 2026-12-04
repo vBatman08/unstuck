@@ -6,6 +6,8 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
+    "build:ext": "tsc -b && vite build --config vite.ext.config.ts",
+    "dev:ext": "vite --config vite.ext.config.ts",
     "lint": "oxlint",
     "preview": "vite preview",
     "test": "vitest run",

@@ -5,14 +5,16 @@ import { navigate } from '../../lib/router'
 import { useStore } from '../../store'
 import { Button, IconButton } from '../../ui'
 import { bannerText } from './diff'
-import { useSync } from './syncStore'
+import { CANVAS_SESSION_ID, useSync } from './syncStore'
 import './sync.css'
 
 export function CanvasBanner() {
   const pending = useSync((s) => s.pending)
   const dismissed = useSync((s) => s.dismissedSignature)
   const hasLink = useStore((s) => !!pending && s.state.feeds.some((f) => f.kind === 'canvas' && !!f.url && f.id === pending.feedId))
-  if (!pending || !hasLink || pending.signature === dismissed) return null
+  const sessionOn = useSync((s) => s.session !== null)
+  const ok = !!pending && (pending.feedId === CANVAS_SESSION_ID ? sessionOn : hasLink)
+  if (!pending || !ok || pending.signature === dismissed) return null
   const text = bannerText(pending.newCount, pending.changedCount)
   if (!text) return null
   return (

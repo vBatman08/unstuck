@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { notificationSupport, requestNotificationPermission } from '../../lib/notify'
+import { IS_EXTENSION } from '../../ext/env'
+import { notificationSupport, requestReminderPermission } from '../../lib/notify'
 import type { NotificationSupport } from '../../lib/notify'
 import { useStore } from '../../store'
 import { Button, Stack, Text, Toggle } from '../../ui'
@@ -19,18 +20,22 @@ function permissionNote(s: NotificationSupport): string {
   }
 }
 
+/** In the extension, turning a reminder on asks for the notifications permission (never at load). */
 export function RemindersCard() {
   const reminders = useStore((s) => s.state.settings.reminders)
   const act = useStore((s) => s.act)
   const [support, setSupport] = useState<NotificationSupport>(() => notificationSupport())
+  const askIfNeeded = (turnedOn: boolean) => {
+    if (IS_EXTENSION && turnedOn && support === 'default') void requestReminderPermission().then(setSupport)
+  }
   return (
     <Stack gap={3}>
-        <Toggle label="When a study block starts" checked={reminders.blockStart} onChange={(blockStart) => act.updateSettings({ reminders: { blockStart } })} />
-        <Toggle label="When I'm falling behind" checked={reminders.fallingBehind} onChange={(fallingBehind) => act.updateSettings({ reminders: { fallingBehind } })} />
+        <Toggle label="When a study block starts" checked={reminders.blockStart} onChange={(blockStart) => { act.updateSettings({ reminders: { blockStart } }); askIfNeeded(blockStart) }} />
+        <Toggle label="When I'm falling behind" checked={reminders.fallingBehind} onChange={(fallingBehind) => { act.updateSettings({ reminders: { fallingBehind } }); askIfNeeded(fallingBehind) }} />
         <Text variant="small">{permissionNote(support)}</Text>
         {support === 'default' ? (
           <div>
-            <Button variant="secondary" onClick={() => void requestNotificationPermission().then(setSupport)}>
+            <Button variant="secondary" onClick={() => void requestReminderPermission().then(setSupport)}>
               Turn on notifications
             </Button>
           </div>

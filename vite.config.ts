@@ -20,7 +20,7 @@ async function sendResponse(res: ServerResponse, r: Response): Promise<void> {
  * Dev/preview stand-in for the Cloudflare Function: calls the same handle() from server/ with one
  * in-memory store. Adds POST /api/dev/login { email } here (never in server/app.ts).
  */
-function apiDev(googleClientId: string): Plugin {
+export function apiDev(googleClientId: string): Plugin {
   const env: Env = {
     SESSION_SECRET: randomUUID() + randomUUID(),
     KOFI_VERIFICATION_TOKEN: 'dev-kofi-token',

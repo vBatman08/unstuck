@@ -1,5 +1,7 @@
 import { useState } from 'react'
-import { Download, Trash2, Upload } from 'lucide-react'
+import { Download, ExternalLink, Trash2, Upload } from 'lucide-react'
+import { IS_EXTENSION } from '../../ext/env'
+import { askSiteLazy, forgetExtensionDataLazy } from '../../ext/bridge/lazy'
 import { forgetDeviceId } from '../../lib/fetchFeed'
 import { useAccount } from '../../lib/account'
 import { useSync } from '../sync/syncStore'
@@ -29,7 +31,9 @@ export function DataCard() {
       <Stack gap={3}>
         <h2 className="set-h2">Your data</h2>
         <Text variant="small" muted>
-          Only in this browser. Clearing site data or not opening the app for a few weeks on iPhone can remove it, so keep a backup or install the app.
+          {IS_EXTENSION
+            ? 'This plan is kept inside the extension. Removing the extension from Chrome deletes it, so download a backup first.'
+            : 'Only in this browser. Clearing site data or not opening the app for a few weeks on iPhone can remove it, so keep a backup or install the app.'}
         </Text>
         <div className="set-actions">
           <Button variant="secondary" icon={<Download aria-hidden="true" />} onClick={backup}>
@@ -52,6 +56,26 @@ export function DataCard() {
             Erase everything
           </Button>
         </div>
+        {IS_EXTENSION ? (
+          <Stack gap={2}>
+            <div>
+              <Button
+                variant="secondary"
+                icon={<ExternalLink aria-hidden="true" />}
+                onClick={() => {
+                  void askSiteLazy('plan').then((ok) => {
+                    if (!ok) toast.show("Couldn't open the website from here.")
+                  })
+                }}
+              >
+                Copy my plan from the website
+              </Button>
+            </div>
+            <Text variant="small" muted>
+              Opens the website and copies the plan saved in this browser. You confirm before anything is replaced.
+            </Text>
+          </Stack>
+        ) : null}
         {error ? (
           <p className="imp-error" role="alert">
             {error}
@@ -95,6 +119,8 @@ export function DataCard() {
           forgetDeviceId()
           useSync.getState().forget()
           useAccount.getState().signOut()
+          // The extension also forgets its Canvas connection and any plan or sign-in left from the website.
+          if (IS_EXTENSION) void forgetExtensionDataLazy()
           setErase(false)
           undoTo(prev, 'Everything erased')
         }}

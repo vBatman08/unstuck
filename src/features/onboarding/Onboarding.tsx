@@ -2,6 +2,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { APP_NAME } from '../../config'
 import { dateOf, newId } from '../../engine/time'
+import { IS_EXTENSION } from '../../ext/env'
+import { askSiteLazy } from '../../ext/bridge/lazy'
 import { navigate } from '../../lib/router'
 import { useNow, useStore } from '../../store'
 import { Button, Chip, Row, Stack, Text, useToast } from '../../ui'
@@ -80,6 +82,20 @@ export function Onboarding() {
               </Stack>
             )}
             <div className="onb-nav onb-nav--end"><Button onClick={() => setStep(2)}>Next</Button></div>
+            {IS_EXTENSION ? (
+              <div>
+                <Button
+                  variant="ghost"
+                  onClick={() => {
+                    void askSiteLazy('plan').then((ok) => {
+                      if (!ok) toast.show("Couldn't open the website from here.")
+                    })
+                  }}
+                >
+                  I already use Unstuck on the website: copy my plan
+                </Button>
+              </div>
+            ) : null}
           </Stack>
         )}
 

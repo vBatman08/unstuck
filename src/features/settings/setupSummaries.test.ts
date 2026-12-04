@@ -40,3 +40,10 @@ describe('supportSummary', () => {
     expect(fmtLongDate('2027-01-15')).toBe('Jan 15, 2027')
   })
 })
+
+describe('importSummary with Canvas connected', () => {
+  it('counts a connected Canvas as set up', () => {
+    expect(importSummary(0, 0, 0, 0, true)).toEqual({ set: true, unused: false, text: 'Canvas connected' })
+    expect(importSummary(0, 3, 1, 5, true).text).toBe('Canvas connected · 3 Canvas assignments · 1 busy time')
+  })
+})

@@ -1,6 +1,6 @@
-// Supporters only: check the saved Canvas link when the app opens (if the last check was over 30 minutes ago),
+// Supporters only: check the Canvas login (extension, when connected; it wins) or else the saved Canvas link when the app opens (if the last check was over 30 minutes ago),
 // then every 60 minutes while the tab is visible. Quiet: failures are ignored, except that hitting the daily
-// limit stops checks until tomorrow. It never saves anything; it only sets the banner's pending list.
+// limit (links only) stops checks until tomorrow. It never saves anything; it only sets the banner's pending list.
 import { useEffect } from 'react'
 import { dateOf, nowLocal } from '../../engine/time'
 import { isSupporter, useAccount } from '../../lib/account'
@@ -9,26 +9,40 @@ import { useStore } from '../../store'
 import type { CalendarFeed } from '../../types'
 import { checkCanvasFeed } from './check'
 import { dueHourly, dueOnOpen, msUntilNext, utcDay } from './schedule'
-import { useSync } from './syncStore'
+import { CANVAS_SESSION_ID, useSync } from './syncStore'
+
+// Same value as IS_EXTENSION in src/ext/env.ts, written inline so the bundler can drop extension-only code from the website build.
+const IS_EXTENSION = import.meta.env.VITE_TARGET === 'extension'
 
 /** The saved Canvas link the Import section uses: the first one. */
 export function savedCanvasFeed(feeds: CalendarFeed[]): CalendarFeed | undefined {
   return feeds.find((f) => f.kind === 'canvas' && !!f.url)
 }
 
+/** Extension only: check Canvas with the browser's login. Loaded lazily so the website bundle never contains it. */
+async function checkSession(): Promise<void> {
+  if (import.meta.env.VITE_TARGET !== 'extension') return
+  const { checkCanvasSession } = await import('../../ext/canvas/sync')
+  await checkCanvasSession({ setBanner: true })
+}
+
 export function useCanvasAutoCheck(): void {
   const account = useAccount((s) => s.account)
   const supporter = isSupporter(account, dateOf(nowLocal()))
   const feedId = useStore((s) => savedCanvasFeed(s.state.feeds)?.id)
+  const viaSession = useSync((s) => IS_EXTENSION && s.session !== null)
 
   useEffect(() => {
-    if (!supporter || !relayAvailable() || !feedId) return
+    if (!supporter) return
+    if (!viaSession && (!relayAvailable() || !feedId)) return
+    // The Canvas login wins over a saved link. It has no relay and no daily limit.
+    const sourceId = viaSession ? CANVAS_SESSION_ID : (feedId as string)
 
     let timer: ReturnType<typeof setTimeout> | undefined
     let stopped = false
 
     const feed = () => useStore.getState().state.feeds.find((f) => f.id === feedId)
-    const last = () => useSync.getState().lastChecked[feedId]
+    const last = () => useSync.getState().lastChecked[sourceId]
     const limitedToday = () => useSync.getState().limitDay === utcDay(Date.now())
 
     const schedule = () => {
@@ -39,9 +53,9 @@ export function useCanvasAutoCheck(): void {
     }
 
     const run = async (due: typeof dueHourly) => {
-      const f = feed()
-      if (stopped || !f?.url || document.visibilityState !== 'visible') return
-      if (limitedToday()) {
+      const f = viaSession ? undefined : feed()
+      if (stopped || (!viaSession && !f?.url) || document.visibilityState !== 'visible') return
+      if (!viaSession && limitedToday()) {
         // Wake up at the next UTC midnight, when the daily count starts over.
         if (timer !== undefined) clearTimeout(timer)
         const n = new Date()
@@ -52,7 +66,8 @@ export function useCanvasAutoCheck(): void {
       if (!isSupporter(useAccount.getState().account, dateOf(nowLocal()))) return
       if (due(last(), Date.now())) {
         try {
-          await checkCanvasFeed(f, { setBanner: true })
+          if (viaSession) await checkSession()
+          else if (f) await checkCanvasFeed(f, { setBanner: true })
         } catch {
           // Silent. A limit error has already stopped checks for today.
         }
@@ -72,5 +87,5 @@ export function useCanvasAutoCheck(): void {
       if (timer !== undefined) clearTimeout(timer)
       document.removeEventListener('visibilitychange', onVisible)
     }
-  }, [supporter, feedId])
+  }, [supporter, feedId, viaSession])
 }

@@ -27,16 +27,35 @@ export async function requestNotificationPermission(): Promise<NotificationSuppo
   return notificationSupport()
 }
 
+/**
+ * What the reminder toggles and the "Turn on notifications" button call (from a click). In the
+ * extension this first asks Chrome for the optional "notifications" permission, then runs the
+ * normal flow. On the website it is exactly requestNotificationPermission().
+ */
+export async function requestReminderPermission(): Promise<NotificationSupport> {
+  // Written out (not IS_EXTENSION) so the bundler sees the import() is dead and leaves it out of the website.
+  if (import.meta.env.VITE_TARGET === 'extension') {
+    try {
+      const { extApi } = await import('../ext/browser')
+      await extApi()?.requestNotifications()
+    } catch {
+      /* the normal flow below reports the state */
+    }
+  }
+  return requestNotificationPermission()
+}
+
 const MAX_DELAY = 2_147_483_647 // setTimeout limit (~24.8 days)
 let timers: number[] = []
 
 async function show(r: Reminder): Promise<void> {
   const base = import.meta.env.BASE_URL
+  const icon = import.meta.env.VITE_TARGET === 'extension' ? 'icon-128.png' : `${base}icon-192.png`
   const options: NotificationOptions = {
     body: r.body,
     tag: r.tag, // same tag replaces an existing notification, so duplicates collapse
-    icon: `${base}icon-192.png`,
-    badge: `${base}icon-192.png`,
+    icon,
+    badge: icon,
   }
   try {
     const reg = await navigator.serviceWorker?.getRegistration()
