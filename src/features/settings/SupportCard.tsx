@@ -75,14 +75,20 @@ function DevSignIn() {
 function SignIn() {
   const [wantGoogle, setWantGoogle] = useState(false)
   const [googleError, setGoogleError] = useState<string | null>(null)
+  const [googleReady, setGoogleReady] = useState(false)
   const slot = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
     if (!wantGoogle || !slot.current) return
     let live = true
-    renderGoogleButton(slot.current, GOOGLE_CLIENT_ID, (credential) => void useAccount.getState().signIn(credential)).catch((e: unknown) => {
-      if (live) setGoogleError(e instanceof Error ? e.message : "Couldn't load Google's sign-in.")
-    })
+    renderGoogleButton(slot.current, GOOGLE_CLIENT_ID, (credential) => void useAccount.getState().signIn(credential)).then(
+      () => {
+        if (live) setGoogleReady(true)
+      },
+      (e: unknown) => {
+        if (live) setGoogleError(e instanceof Error ? e.message : "Couldn't load Google's sign-in.")
+      },
+    )
     return () => {
       live = false
     }
@@ -97,7 +103,11 @@ function SignIn() {
       ) : wantGoogle ? (
         <>
           <div ref={slot} className="set-google" />
-          {googleError ? <Text variant="small" role="alert">{googleError}</Text> : <Text variant="small" muted>Loading Google's sign-in.</Text>}
+          {googleError ? (
+            <Text variant="small" role="alert">{googleError}</Text>
+          ) : googleReady ? null : (
+            <Text variant="small" muted>Loading Google's sign-in.</Text>
+          )}
         </>
       ) : (
         <div>
