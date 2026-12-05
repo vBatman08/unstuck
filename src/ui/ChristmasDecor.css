@@ -1,0 +1,98 @@
+/* Christmas decoration (see Christmas.tsx). Colours come from the --xmas-* tokens. */
+.xmas-snow {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+}
+.xmas-flake {
+  position: absolute;
+  top: -12px;
+  border-radius: 50%;
+  background: var(--xmas-snow);
+  box-shadow: 0 0 0 1px var(--xmas-snow-edge);
+  opacity: 0.9;
+  animation: xmas-fall linear infinite;
+}
+/* The snow sits behind everything (z-index -1). The page colour is already on <html>, so <body>
+   must not paint its own copy over the flakes. */
+:root[data-theme^='christmas'] body {
+  background: transparent;
+}
+@keyframes xmas-fall {
+  from { transform: translate3d(0, 0, 0); }
+  to { transform: translate3d(var(--drift, 0px), calc(100vh + 24px), 0); }
+}
+
+.xmas-lights {
+  position: relative;
+  height: 22px;
+  margin-bottom: var(--space-3);
+  pointer-events: none;
+  overflow: hidden;
+}
+.xmas-lights::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 3px;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--text-muted);
+  opacity: 0.55;
+}
+.xmas-bulbs {
+  position: absolute;
+  inset: 0;
+  background-repeat: repeat-x;
+  background-size: 96px 22px;
+  animation: xmas-twinkle 4s ease-in-out infinite alternate;
+}
+.xmas-bulbs--a {
+  background-image:
+    radial-gradient(circle at 12px 12px, var(--xmas-red) 0 4px, transparent 5px),
+    radial-gradient(circle at 60px 12px, var(--xmas-gold) 0 4px, transparent 5px);
+}
+.xmas-bulbs--b {
+  background-image:
+    radial-gradient(circle at 36px 12px, var(--xmas-green) 0 4px, transparent 5px),
+    radial-gradient(circle at 84px 12px, var(--xmas-red) 0 4px, transparent 5px);
+  animation-delay: -2s;
+}
+@keyframes xmas-twinkle {
+  from { opacity: 1; }
+  to { opacity: 0.5; }
+}
+
+/* Check-off: a few snowflakes fly out of the box. The container is added to <body> by CheckCircle
+   (so it survives the row leaving the list) and removed after about 800ms. */
+.u-snowburst {
+  position: fixed;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+  z-index: 1000;
+}
+.u-snowburst > span {
+  position: absolute;
+  left: -2px;
+  top: -2px;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--xmas-snow);
+  box-shadow: 0 0 0 1px var(--xmas-snow-edge);
+  opacity: 0;
+  animation: xmas-burst 700ms ease-out forwards;
+}
+@keyframes xmas-burst {
+  0% { transform: translate(0, 0) scale(0.6); opacity: 1; }
+  100% { transform: translate(var(--bx), var(--by)) scale(1); opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .xmas-snow, .u-snowburst { display: none; }
+  .xmas-bulbs { animation: none; }
+}

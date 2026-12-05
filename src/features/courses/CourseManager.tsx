@@ -3,13 +3,15 @@
 //   <CourseManager />   no props; renders inline, its editor opens in a Sheet.
 import { useState } from 'react'
 import type { CSSProperties } from 'react'
-import { Check, Pencil, Plus, Scissors } from 'lucide-react'
+import { Check, Eraser, Pencil, Plus, Scissors } from 'lucide-react'
 import { fmtMin, newId } from '../../engine/time'
 import { useStore } from '../../store'
 import { Button, ChipGroup, ConfirmDialog, EmptyState, IconButton, MinutesStepper, Sheet, Stack, Text, Tag, TextInput, useToast } from '../../ui'
 import type { Course } from '../../types'
 import { describeDays } from '../tasks/taskLogic'
+import { titlesToTidy } from '../import/tidyTitle'
 import { namesToShorten } from './nickname'
+import { RulesSection } from './RulesSection'
 import './courses.css'
 
 const DAY_CHIPS = [
@@ -89,7 +91,7 @@ export function CourseManager() {
 
   const doDelete = () => {
     if (!editing || editing === 'new') return
-    const course = editing
+    const course = useStore.getState().state.courses.find((c) => c.id === editing.id) ?? editing
     const affected = tasks.filter((t) => t.courseId === course.id).map((t) => t.id)
     act.deleteCourse({ id: course.id })
     toast.show(`Deleted ${course.name}. Its tasks stay without a class.`, {
@@ -119,6 +121,33 @@ export function CourseManager() {
     })
   }
 
+  const toTidy = titlesToTidy(tasks, courses)
+  const tidy = () => {
+    const changes = toTidy
+    if (changes.length === 0) return
+    for (const c of changes) {
+      act.updateTask({ id: c.id, patch: { title: c.to } })
+      for (const chunkId of c.chunkIds) act.updateChunk({ taskId: c.id, chunkId, patch: { title: c.to } })
+    }
+    toast.show(`Cleaned up ${changes.length} assignment ${changes.length === 1 ? 'name' : 'names'}.`, {
+      action: {
+        label: 'Undo',
+        onClick: () => {
+          const live = useStore.getState().state.tasks
+          for (const c of changes) {
+            const t = live.find((x) => x.id === c.id)
+            if (!t) continue
+            if (t.title === c.to) act.updateTask({ id: c.id, patch: { title: c.from } })
+            for (const chunkId of c.chunkIds) {
+              if (t.chunks.find((k) => k.id === chunkId)?.title === c.to) act.updateChunk({ taskId: c.id, chunkId, patch: { title: c.from } })
+            }
+          }
+        },
+      },
+    })
+  }
+
+  const liveEditing = editing && editing !== 'new' ? courses.find((c) => c.id === editing.id) : undefined
   const count = editing && editing !== 'new' ? tasks.filter((t) => t.courseId === editing.id).length : 0
 
   return (
@@ -129,11 +158,18 @@ export function CourseManager() {
         </EmptyState>
       ) : (
         <>
-          {toShorten.length > 0 ? (
-            <div>
-              <Button variant="secondary" size="tiny" icon={<Scissors aria-hidden="true" />} onClick={shorten}>
-                Shorten long names
-              </Button>
+          {toShorten.length > 0 || toTidy.length > 0 ? (
+            <div className="cm-tools">
+              {toShorten.length > 0 ? (
+                <Button variant="secondary" size="tiny" icon={<Scissors aria-hidden="true" />} onClick={shorten}>
+                  Shorten long names
+                </Button>
+              ) : null}
+              {toTidy.length > 0 ? (
+                <Button variant="secondary" size="tiny" icon={<Eraser aria-hidden="true" />} onClick={tidy}>
+                  Remove class names from {toTidy.length} assignment {toTidy.length === 1 ? 'name' : 'names'}
+                </Button>
+              ) : null}
             </div>
           ) : null}
           <ul className="cm-list" aria-label="Classes">
@@ -194,6 +230,7 @@ export function CourseManager() {
           </fieldset>
           <MinutesStepper label="Daily homework (0 = none)" value={minutes} step={5} min={0} max={240} onChange={setMinutes} />
           <ChipGroup label="Homework days" multiple options={DAY_CHIPS} value={days} onChange={setDays} />
+          {liveEditing ? <RulesSection course={liveEditing} /> : null}
         </Stack>
       </Sheet>
       <ConfirmDialog

@@ -63,6 +63,8 @@ export interface SyncState extends Saved {
   checking: boolean
   /** The banner's Review was pressed: the Import section opens the review on its next render. */
   reviewRequested: boolean
+  /** The waiting banner's "Go through them" was pressed: the Import section opens the walk-through on its next render. */
+  walkRequested: boolean
   markChecked(feedId: string, at: number): void
   /** Stop automatic checks for the rest of this UTC day. */
   markLimited(day: string): void
@@ -74,6 +76,8 @@ export interface SyncState extends Saved {
   setChecking(v: boolean): void
   requestReview(): void
   clearReviewRequest(): void
+  requestWalk(): void
+  clearWalkRequest(): void
   /** Forget everything kept for checks (part of "Erase everything"). */
   forget(): void
 }
@@ -111,6 +115,7 @@ export const useSync = create<SyncState>()((set, get) => ({
   dismissedSignature: null,
   checking: false,
   reviewRequested: false,
+  walkRequested: false,
   markChecked(feedId, at) {
     const lastChecked = { ...get().lastChecked, [feedId]: at }
     set({ lastChecked })
@@ -132,6 +137,8 @@ export const useSync = create<SyncState>()((set, get) => ({
   setChecking: (checking) => set({ checking }),
   requestReview: () => set({ reviewRequested: true }),
   clearReviewRequest: () => set({ reviewRequested: false }),
+  requestWalk: () => set({ walkRequested: true }),
+  clearWalkRequest: () => set({ walkRequested: false }),
   forget() {
     try {
       localStorage.removeItem(SYNC_KEY)

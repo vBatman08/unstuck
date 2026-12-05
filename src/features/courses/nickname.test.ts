@@ -84,6 +84,10 @@ describe('shortClassName', () => {
     ['AP Physics C: E&M-1-S1-Ng', 'Physics C E&M'],
     ['AP Physics C: Mechanics-1-S1-Ng', 'Physics C Mech'],
     ['Physical Education-5-S1-Ng', 'PE'],
+    ['Environmental Science AP-545-1(A)-S1-Flowers', 'APES'],
+    ['Environmental Science AP', 'APES'],
+    ['Calculus AB AP', 'Calc AB'],
+    ['Basket Weaving AP', 'Basket Weaving AP'],
   ])('%s -> %s', (raw, want) => expect(shortClassName(raw)).toBe(want))
 })
 

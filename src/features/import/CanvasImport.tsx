@@ -1,36 +1,25 @@
 // Section A: assignments from Canvas.
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { RefreshCw } from 'lucide-react'
 import { canvasCandidates, parseIcs } from '../../engine/ics'
-import { dateOf, fmtDue, newId } from '../../engine/time'
+import { fmtDue } from '../../engine/time'
 import { FeedLimitError, type LimitScope, relayAvailable } from '../../lib/fetchFeed'
-import { navigate } from '../../lib/router'
 import { useNow, useStore } from '../../store'
-import { checkCanvasFeed } from '../sync/check'
+import { type CheckResult, checkCanvasFeed } from '../sync/check'
 import { relativeTime } from '../sync/schedule'
-import { CANVAS_SESSION_ID, useSync } from '../sync/syncStore'
-import type { CalendarFeed, EarlyDueRule, ImportCandidate } from '../../types'
+import { CANVAS_SESSION_ID, type Pending, useSync } from '../sync/syncStore'
+import type { CalendarFeed, ImportCandidate } from '../../types'
 import { Button, Stack, Text, useToast } from '../../ui'
 import { FeedSource } from './FeedSource'
 import { FileButton } from './FileButton'
 import { LimitNote } from './LimitNote'
-import { ImportReview, initialMapping, initialNewNames } from './ImportReview'
-import { applyRule, planCourses, toCandidates, toRows } from './reviewState'
-import type { ReviewRow } from './reviewState'
+import { useWaiting } from './inbox'
+import { ImportWalk } from './ImportWalk'
+import { addPast, startImport } from './startImport'
+import { tidyCandidates } from './tidyTitle'
 
 const RELAY = relayAvailable()
-
-interface Review {
-  rows: ReviewRow[]
-  url?: string
-  /** The rows came from the signed-in Canvas session, not a file or link: no saved link is created or touched. */
-  session?: boolean
-  mapping: Record<string, string>
-  /** Short name for each Canvas class that becomes a new class. */
-  newNames: Record<string, string>
-  rule: EarlyDueRule
-}
 
 /** "3 hours ago" from this device's last check, else from the last import, else "never". */
 function lastChecked(checkedAt: number | undefined, lastImported: string | undefined): string {
@@ -40,7 +29,7 @@ function lastChecked(checkedAt: number | undefined, lastImported: string | undef
 
 export interface CanvasImportProps {
   /** Extension only: a card shown first (above the saved-link and file options) while no review is open. It can open the review with candidates it found. */
-  top?: (api: { openSessionCandidates: (candidates: ImportCandidate[]) => void }) => ReactNode
+  top?: (api: { openSessionCandidates: (candidates: ImportCandidate[]) => boolean }) => ReactNode
 }
 
 export function CanvasImport({ top }: CanvasImportProps = {}) {
@@ -48,40 +37,109 @@ export function CanvasImport({ top }: CanvasImportProps = {}) {
   const state = useStore((s) => s.state)
   const act = useStore((s) => s.act)
   const toast = useToast()
-  const [review, setReview] = useState<Review | null>(null)
+  const [walking, setWalking] = useState(false)
+  /** New assignments that were already past: left out until "Go through them too". */
+  const [past, setPast] = useState<ImportCandidate[]>([])
+  /** Past ones that were added: they stay listed although they are past due. */
+  const [keep, setKeep] = useState<ReadonlySet<string>>(() => new Set())
   const [error, setError] = useState('')
   const [checking, setChecking] = useState(false)
   const [limited, setLimited] = useState<LimitScope | null>(null)
   const [note, setNote] = useState('')
+  /** Said when "Go through them too" could not add every past assignment. */
+  const [capNote, setCapNote] = useState('')
+  const waitRef = useRef<HTMLDivElement>(null)
+  const [refocus, setRefocus] = useState(false)
   const feed = state.feeds.find((f) => f.kind === 'canvas')
   const checkedAt = useSync((s) => (feed ? s.lastChecked[feed.id] : undefined))
   const checkingNow = useSync((s) => s.checking)
   const reviewRequested = useSync((s) => s.reviewRequested)
-  const pending = useSync((s) => s.pending)
+  const walkRequested = useSync((s) => s.walkRequested)
+  const waiting = useWaiting(keep)
 
-  const openCandidates = (candidates: ImportCandidate[], url?: string, session = false) => {
-    const rule = state.settings.earlyDueRule
-    const rows = applyRule(toRows(candidates), rule)
-    if (rows.length === 0) {
-      setError('No assignments found in that file. Check that it is your Canvas calendar feed, and that it has assignments with due dates.')
-      return
+  const NOTHING_FOUND = 'No assignments found in that file. Check that it is your Canvas calendar feed, and that it has assignments with due dates.'
+
+  /**
+   * Candidates must be tidied already. Saves moved due dates, puts new ones on the waiting list, opens the walk-through.
+   * `fromCheck` (a check of Canvas, not a file): when nothing is new it only says so. Returns whether anything was shown.
+   */
+  const openCandidates = (candidates: ImportCandidate[], url?: string, session = false, fromCheck = session): boolean => {
+    setError('')
+    setNote('')
+    setCapNote('')
+    setLimited(null)
+    const r = startImport(candidates, { url, session })
+    if (r.empty) {
+      setError(NOTHING_FOUND)
+      return true
     }
+    setPast(r.past)
+    setKeep(new Set())
+    if (r.updated > 0) toast.show(`Updated ${r.updated} due ${r.updated === 1 ? 'date' : 'dates'}`)
+    const quiet = fromCheck && r.added === 0 && r.updated === 0 && r.past.length === 0
+    const walk = r.waiting > 0 && !quiet
+    if (walk) setWalking(true)
+    const shown = walk || r.updated > 0 || r.past.length > 0
+    if (!shown && !session) setNote('Nothing new in Canvas.')
+    return shown
+  }
+
+  const open = (text: string, url?: string) => openCandidates(tidyCandidates(canvasCandidates(parseIcs(text), state, now), state.courses), url)
+
+  /**
+   * The main page banner's "Review": check Canvas again rather than trust the list the banner was made from, which may be old.
+   * When the check cannot run (offline, limit reached), fall back to that list without anything that is a task by now.
+   */
+  const review = async (p: Pending) => {
+    const isSession = p.feedId === CANVAS_SESSION_ID
     setError('')
     setNote('')
     setLimited(null)
-    setReview({ rows, url, session, rule, mapping: initialMapping(rows, state.courses), newNames: initialNewNames(rows) })
+    setChecking(true)
+    try {
+      let r: CheckResult | undefined
+      if (isSession) {
+        if (import.meta.env.VITE_TARGET === 'extension') {
+          const { checkCanvasSession } = await import('../../ext/canvas/sync')
+          r = await checkCanvasSession({ setBanner: false })
+        }
+      } else if (feed?.url) {
+        r = await checkCanvasFeed(feed, { setBanner: false })
+      }
+      if (r?.kind === 'review' || r?.kind === 'nothing') {
+        openCandidates(r.all, isSession ? undefined : feed?.url, isSession, true)
+        return
+      }
+      if (r?.kind === 'empty') {
+        setError(NOTHING_FOUND)
+        return
+      }
+    } catch (e) {
+      if (e instanceof FeedLimitError) setLimited(e.scope)
+    } finally {
+      setChecking(false)
+    }
+    const taken = new Set(useStore.getState().state.tasks.map((t) => t.source.uid))
+    const left = p.candidates.filter((c) => !taken.has(c.uid))
+    if (left.length === 0) setNote('Nothing new in Canvas.')
+    else openCandidates(left, isSession ? undefined : feed?.url, isSession, true)
   }
 
-  const open = (text: string, url?: string) => openCandidates(canvasCandidates(parseIcs(text), state, now), url)
-
-  // The main page banner's "Review" lands here: open the review with what the last check found.
+  // The main page banner's "Review": open the import with what Canvas has now.
   useEffect(() => {
     if (!reviewRequested) return
     useSync.getState().clearReviewRequest()
-    if (pending?.feedId === CANVAS_SESSION_ID) openCandidates(pending.candidates, undefined, true)
-    else if (pending && feed?.url) openCandidates(pending.candidates, feed.url)
+    const p = useSync.getState().pending
+    if (p && (p.feedId === CANVAS_SESSION_ID || feed?.url)) void review(p)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [reviewRequested])
+
+  // The waiting banner's "Go through them": open the walk-through with what is waiting.
+  useEffect(() => {
+    if (!walkRequested) return
+    useSync.getState().clearWalkRequest()
+    setWalking(true)
+  }, [walkRequested])
 
   const recheck = async () => {
     if (!feed?.url) return
@@ -91,11 +149,8 @@ export function CanvasImport({ top }: CanvasImportProps = {}) {
     setChecking(true)
     try {
       const r = await checkCanvasFeed(feed, { setBanner: false })
-      if (r.kind === 'review') openCandidates(r.candidates, feed.url)
-      else if (r.kind === 'nothing') setNote('Nothing new in Canvas.')
-      else if (r.kind === 'empty') {
-        setError('No assignments found in that file. Check that it is your Canvas calendar feed, and that it has assignments with due dates.')
-      }
+      if (r.kind === 'review' || r.kind === 'nothing') openCandidates(r.all, feed.url, false, true)
+      else if (r.kind === 'empty') setError(NOTHING_FOUND)
     } catch (e) {
       if (e instanceof FeedLimitError) setLimited(e.scope)
       else setError(e instanceof Error ? e.message : "Couldn't reach the feed. Upload the file instead.")
@@ -104,65 +159,70 @@ export function CanvasImport({ top }: CanvasImportProps = {}) {
     }
   }
 
+  // After "Stop for now" the walk is gone: keep the keyboard on the button that opens it again.
+  useEffect(() => {
+    if (!refocus || walking) return
+    setRefocus(false)
+    waitRef.current?.querySelector<HTMLElement>('button')?.focus()
+  }, [refocus, walking])
+
   const removeFeed = (saved: CalendarFeed) => {
     act.removeFeed({ id: saved.id })
     useSync.getState().setPending(null)
     toast.show('Saved link removed', { action: { label: 'Undo', onClick: () => act.addFeed(saved) } })
   }
 
-  const confirm = () => {
-    if (!review) return
-    const rows = review.rows.map((r) => (r.title.trim() ? { ...r, title: r.title.trim() } : { ...r, title: '(untitled)' }))
-    const { toCreate, courseMap, patches } = planCourses(rows, review.mapping, state.courses, newId, review.newNames)
-    for (const c of toCreate) act.addCourse(c)
-    const added = rows.filter((r) => r.include && !r.existingTaskId).length
-    const updated = rows.filter((r) => r.include && r.existingTaskId).length
-    act.confirmImport({ candidates: toCandidates(rows), courseMap, today: dateOf(now) })
-    for (const p of patches) act.updateCourse({ id: p.id, patch: { importNames: p.importNames } })
-    const existing = state.feeds.find((f) => f.kind === 'canvas')
-    // Rows read from the Canvas login have no saved link to update or create.
-    if (existing && !review.session) act.updateFeed({ id: existing.id, patch: { lastImported: now, ...(review.url ? { url: review.url } : {}) } })
-    else if (!existing && review.url) act.addFeed({ id: newId(), kind: 'canvas', label: 'Canvas', url: review.url, lastImported: now })
-    const parts = [added > 0 ? `Added ${added} ${added === 1 ? 'assignment' : 'assignments'}` : '', updated > 0 ? `updated ${updated} due ${updated === 1 ? 'date' : 'dates'}` : ''].filter(Boolean)
-    const msg = parts.join(', ')
-    toast.show(msg ? msg.charAt(0).toUpperCase() + msg.slice(1) : 'Import saved')
-    setReview(null)
-    useSync.getState().setPending(null)
-    navigate('/tasks')
-  }
-
   return (
     <Stack gap={3}>
-      {review ? (
+      {past.length > 0 ? (
+        <div className="imp-pastline">
+          <Text variant="small" muted>
+            {past.length} past {past.length === 1 ? 'assignment' : 'assignments'} left out.
+          </Text>
+          <Button
+            variant="secondary"
+            size="tiny"
+            onClick={() => {
+              const uids = addPast(past)
+              setKeep((k) => new Set([...k, ...uids]))
+              setCapNote(uids.length < past.length ? `Added ${uids.length} of ${past.length} past assignments. The list holds 500 at most.` : '')
+              setPast([])
+              setWalking(true)
+            }}
+          >
+            Go through them too
+          </Button>
+        </div>
+      ) : null}
+      {capNote ? (
+        <p className="imp-note" role="status">
+          {capNote}
+        </p>
+      ) : null}
+      {walking ? (
         <>
           <div>
             <h3 className="imp-h">Assignments from Canvas</h3>
             <Text variant="small" muted>
-              Pick what to add before anything is saved.
+              Nothing is scheduled until you decide about it.
             </Text>
           </div>
-          <ImportReview
-            rows={review.rows}
-            onRows={(rows) => setReview({ ...review, rows })}
-            courses={state.courses}
-            savedRule={state.settings.earlyDueRule}
-            onRememberRule={(r) => {
-              act.updateSettings({ earlyDueRule: r })
-              toast.show('Saved. New imports will use this rule.')
-            }}
-            mapping={review.mapping}
-            onMapping={(mapping) => setReview({ ...review, mapping })}
-            newNames={review.newNames}
-            onNewNames={(newNames) => setReview({ ...review, newNames })}
-            rule={review.rule}
-            onRule={(rule) => setReview({ ...review, rule })}
-            onConfirm={confirm}
-            onCancel={() => setReview(null)}
-          />
+          <ImportWalk keep={keep} onClose={(how) => {
+              setWalking(false)
+              if (how === 'stop') setRefocus(true)
+            }} />
         </>
       ) : (
         <>
-          {top ? top({ openSessionCandidates: (c) => openCandidates(c, undefined, true) }) : null}
+          {waiting.length > 0 ? (
+            <div className="imp-checkline" ref={waitRef}>
+              <Text>
+                <strong>{waiting.length} Canvas {waiting.length === 1 ? 'assignment is' : 'assignments are'} waiting.</strong> Nothing is scheduled until you go through {waiting.length === 1 ? 'it' : 'them'}.
+              </Text>
+              <Button onClick={() => setWalking(true)}>Go through them</Button>
+            </div>
+          ) : null}
+          {top ? top({ openSessionCandidates: (c) => openCandidates(c, undefined, true, true) }) : null}
           {feed?.url && RELAY ? (
             <div className="imp-checkline">
               <Text>

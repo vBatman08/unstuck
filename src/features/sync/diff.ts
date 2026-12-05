@@ -10,9 +10,9 @@ export interface FeedDiff {
 
 /**
  * New = not imported yet, not ignored, not already past. Changed = imported before and Canvas's
- * original due date is not the one saved with the task. Anything the person ignored is never offered.
+ * original due date is not the one saved with the task. Anything the person ignored is never offered, and neither is one already on the waiting list.
  */
-export function diffFeed(candidates: ImportCandidate[], state: Pick<AppState, 'tasks' | 'ignoredUids'>): FeedDiff {
+export function diffFeed(candidates: ImportCandidate[], state: Pick<AppState, 'tasks' | 'ignoredUids'>, waitingUids?: ReadonlySet<string>): FeedDiff {
   const out: ImportCandidate[] = []
   let newCount = 0
   let changedCount = 0
@@ -20,6 +20,7 @@ export function diffFeed(candidates: ImportCandidate[], state: Pick<AppState, 't
     if (state.ignoredUids.includes(c.uid) || !c.include) continue
     const task = c.existingTaskId ? state.tasks.find((t) => t.id === c.existingTaskId) : state.tasks.find((t) => t.source.uid === c.uid)
     if (!task) {
+      if (waitingUids?.has(c.uid)) continue
       newCount++
       out.push(c)
     } else if (task.originalDue !== c.originalDue) {

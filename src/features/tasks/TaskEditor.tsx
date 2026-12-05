@@ -23,6 +23,7 @@ import {
 } from '../../ui'
 import type { Chunk, Task, TaskKind } from '../../types'
 import { classOptions } from '../courses/courseOptions'
+import { PUT_BACK_PATCH, flagsOf, isNoPrep } from './noPrep'
 import { isTaskDone, taskTotals } from './taskLogic'
 import './tasks.css'
 
@@ -81,6 +82,12 @@ function Editor({ task, onClose }: { task: Task; onClose: () => void }) {
     act.reorderChunks({ taskId: task.id, chunkIds: ids })
   }
 
+  const putBack = () => {
+    const before = flagsOf(task)
+    act.updateTask({ id: task.id, patch: PUT_BACK_PATCH })
+    toast.show(`Put ${task.title} back in the plan`, { action: { label: 'Undo', onClick: () => act.updateTask({ id: task.id, patch: before }) } })
+  }
+
   const doDelete = () => {
     const copy = task
     act.deleteTask({ id: task.id })
@@ -108,9 +115,13 @@ function Editor({ task, onClose }: { task: Task; onClose: () => void }) {
             <Button
               variant="secondary"
               onClick={() => {
-                act.setTaskCut({ id: task.id, cut: !task.cut })
-                toast.show(task.cut ? `Put ${task.title} back in the plan` : `Cut ${task.title}. It stays in your list.`, {
-                  action: { label: 'Undo', onClick: () => act.setTaskCut({ id: task.id, cut: !!task.cut }) },
+                if (task.cut) {
+                  putBack()
+                  return
+                }
+                act.setTaskCut({ id: task.id, cut: true })
+                toast.show(`Cut ${task.title}. It stays in your list.`, {
+                  action: { label: 'Undo', onClick: () => act.setTaskCut({ id: task.id, cut: false }) },
                 })
               }}
             >
@@ -142,6 +153,14 @@ function Editor({ task, onClose }: { task: Task; onClose: () => void }) {
         }
       >
         <Stack gap={5}>
+          {isNoPrep(task) ? (
+            <div className="tk-chunk-tools" role="note">
+              <Text variant="small">No prep time. This is only a date reminder.</Text>
+              <Button variant="secondary" size="tiny" onClick={putBack}>
+                Give it study time
+              </Button>
+            </div>
+          ) : null}
           <div className="tk-section">
             <TextInput
               label="Title"

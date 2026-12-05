@@ -5,6 +5,7 @@ import { AppHeader } from '../features/header/AppHeader'
 import { ScheduleView } from '../features/schedule/ScheduleView'
 import { TasksView } from '../features/tasks/TasksView'
 import { CanvasBanner } from '../features/sync/CanvasBanner'
+import { WaitingBanner } from '../features/sync/WaitingBanner'
 import { useCanvasAutoCheck } from '../features/sync/useCanvasAutoCheck'
 import { Tabs } from '../ui'
 
@@ -24,6 +25,7 @@ function MainPage() {
         <Tabs ariaLabel="Views" current={view} items={ITEMS} />
       </div>
       <CanvasBanner />
+      <WaitingBanner />
       {view === 'tasks' ? <TasksView /> : view === 'history' ? <HistoryView /> : <ScheduleView />}
     </>
   )

@@ -151,7 +151,12 @@ export function nicknameFor(clean: string): string | null {
 
 export function shortClassName(raw: string): string {
   const clean = cleanClassName(raw)
-  return nicknameFor(clean) ?? clean
+  const direct = nicknameFor(clean)
+  if (direct) return direct
+  // "Environmental Science AP" -> try "AP Environmental Science"
+  const m = /^(.*\S)\s+AP$/i.exec(clean)
+  if (m) return nicknameFor(`AP ${m[1]}`) ?? clean
+  return clean
 }
 
 // ---------- "Shorten long names" in Setup > Classes ----------

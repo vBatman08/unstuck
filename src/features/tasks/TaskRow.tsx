@@ -26,7 +26,7 @@ export interface TaskRowProps {
 
 /** The "Scheduled to finish" text and its tone. A marker icon accompanies every problem state. */
 function finishInfo(state: RowState): { text: string; tone?: 'late' | 'ok' | 'muted'; marker?: 'late' | 'none' } {
-  if (state.kind === 'cut') return { text: 'Cut', tone: 'muted' }
+  if (state.kind === 'cut') return { text: state.noPrep ? 'No prep' : 'Not scheduled', tone: 'muted' }
   if (state.kind === 'done') return { text: 'Done', tone: 'ok' }
   if (state.kind === 'passed') return { text: 'Passed', tone: 'muted' }
   if (state.late) {
@@ -74,7 +74,7 @@ export function TaskRow({ task, status, narrow, selectMode, selected, onSelect, 
 
   if (narrow) {
     const meta = [
-      `${fmtMin(loggedMin)} / ${fmtMin(estMin)}`,
+      ...(task.noPrep ? [] : [`${fmtMin(loggedMin)} / ${fmtMin(estMin)}`]),
       `finish by ${fmtDate(dateOf(task.due))}`,
     ]
     return (
@@ -123,7 +123,7 @@ export function TaskRow({ task, status, narrow, selectMode, selected, onSelect, 
         </span>
         <span className="tk-muted">{fmtMin(loggedMin)}</span>
       </td>
-      <td className="tk-c-num">{fmtMin(estMin)}</td>
+      <td className="tk-c-num">{task.noPrep ? '–' : fmtMin(estMin)}</td>
       <td className="tk-c-date">{task.startOn ? fmtDate(task.startOn) : '–'}</td>
       <td className="tk-c-date">
         {dueText}

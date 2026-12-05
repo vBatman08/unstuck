@@ -19,7 +19,7 @@ import { dateOf, nowLocal } from '../engine/time'
 import { navigate, useRoute, useRouteQuery } from '../lib/router'
 import { useSync } from '../features/sync/syncStore'
 import { useStore } from '../store'
-import { Button, Card, Disclosure, SectionHeader, THEMES, Text } from '../ui'
+import { Button, Card, Disclosure, SectionHeader, THEMES, Text, isChristmasTheme, useEffectiveTheme } from '../ui'
 
 type SectionId = 'blocks' | 'classes' | 'import' | 'reminders' | 'duerule' | 'look' | 'support' | 'about'
 const IDS: SectionId[] = ['blocks', 'classes', 'import', 'reminders', 'duerule', 'look', 'support', 'about']
@@ -76,7 +76,8 @@ export default function SetupPage() {
   const busy = useStore((s) => s.state.busy)
   const canvasConnected = useSync((s) => s.session !== null)
 
-  const themeName = THEMES.find((t) => t.id === settings.theme)?.name ?? 'Light'
+  const showing = useEffectiveTheme()
+  const themeName = isChristmasTheme(showing) ? 'Christmas' : (THEMES.find((t) => t.id === settings.theme)?.name ?? 'Light')
   const remindersOn = settings.reminders.blockStart || settings.reminders.fallingBehind
   const n = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`
 

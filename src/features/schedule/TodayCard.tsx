@@ -9,6 +9,7 @@ import { AllocationList } from '../items/AllocationList'
 import { buildPiece, flattenAllocations, isBehindClock } from '../items/pieces'
 import type { Piece } from '../items/pieces'
 import { DayBlocks } from '../blocks/DayBlocks'
+import { dueItemsOn, dueTitle } from '../tasks/noPrep'
 import { DoneToday } from '../today/DoneToday'
 import { EarlierHomework } from '../today/EarlierHomework'
 import { doneToday } from '../today/logic'
@@ -34,6 +35,7 @@ export function TodayCard({ forceEarlier, onStart }: { forceEarlier: boolean; on
     [blocks, state, today],
   )
   const next = pieces[0]
+  const noPrepDue = useMemo(() => dueItemsOn(state.tasks, schedule, today, now).filter((i) => i.noPrep), [state.tasks, schedule, today, now])
   const behindMin = pieces.reduce((n, p) => (isBehindClock(p, today, now) ? n + p.minutes : n), 0)
 
   const done = doneToday(state, today)
@@ -67,6 +69,10 @@ export function TodayCard({ forceEarlier, onStart }: { forceEarlier: boolean; on
           </Button>
         ) : null}
       </div>
+
+      {noPrepDue.length > 0 ? (
+        <p className="sc-muted">Due: {noPrepDue.map(dueTitle).join(', ')}</p>
+      ) : null}
 
       {ended ? <p className="sc-muted sc-sched-closed">Today is closed. What was left moved to your next free time.</p> : null}
 

@@ -759,3 +759,171 @@ Canvas class names arrive like `AP English Language and Composition-131-S1-Kistl
 
 - "Done today" is one line, closed by default: "<n> done · <time> logged" with a chevron. Tapping
   opens the same list as now (each row can still be undone). Closed again on every page open.
+
+# Revision 7 — tidy titles, Christmas, guided import, class rules
+
+Scheduling itself does not change: `src/engine/` is not edited at all. Everything here is built
+from existing actions (`addTasks`, `updateTask`, `deleteTask`, `setTaskCut`, `updateChunk`,
+`updateCourse`, `confirmImport`, `updateSettings`). New fields (all optional, in `src/types.ts`,
+already added by the director): `Task.noPrep`, `Course.prepRules`, `Settings.christmasOff`,
+types `AssignmentType`, `PrepRule`.
+
+## 1. Class names out of assignment titles
+
+- Pure module `src/features/import/tidyTitle.ts` (+ tests):
+  - `tidyTitle(title, classNames): { title: string; className?: string }`. Removes a group in
+    `( )` or `[ ]` at the very end of the title (brackets balanced, so
+    `Eco-City Project (Environmental Science AP-545-1(A)-S1-Flowers)` loses the whole group) when
+    the text inside equals one of `classNames` (case-insensitive, trimmed) or looks like a Canvas
+    class name: it contains a hyphen and `cleanClassName(inside)` is shorter than `inside` and
+    still has 3 or more letters. `(Part 2)`, `(optional)`, `(due Friday)`, `(Unit 3)` stay.
+    A group that starts with a counter word and a number (`Unit 2 - Q3`, `Draft 1 - P3`) is
+    never a class name; the part that was cut off must have a letter, a school year or a
+    section number (`ENGL-1301-004`, `AP US History 2025-26` are class names).
+    Also removes a leading `<class name>: ` or `<class name> - ` when `<class name>` equals one of
+    `classNames`. Never returns an empty title (then the title is left as it was). `className` is
+    the text that was removed.
+  - `tidyCandidates(candidates, courses)`: tidies each candidate's title using its own
+    `courseName` plus every class's `name` and `importNames`; when the candidate has no
+    `courseName` and a class name was removed, that becomes its `courseName`.
+  - `titlesToTidy(tasks, courses): { id; from; to }[]` for tasks with `source.type === 'canvas'`.
+- Every place that calls `canvasCandidates` passes the result through `tidyCandidates` (file,
+  pasted text, saved link, check, the extension's signed-in sync).
+- Setup > Classes, beside "Shorten long names", only when there is something to fix:
+  "Remove class names from <n> assignment names". It renames the tasks (and any piece whose title
+  was the same as the old task title), then "Cleaned up <n> assignment names." with Undo.
+
+## 2. Christmas theme (1 to 31 December 2026)
+
+- `src/ui/christmas.ts`: `CHRISTMAS_FROM = '2026-12-01'`, `CHRISTMAS_UNTIL = '2026-12-31'`,
+  `christmasAvailable(today)`, `effectiveTheme(settings, today, prefersDark)`. Returns
+  `settings.theme` when not available, when `settings.christmasOff`, or when the person's theme is
+  `high-contrast`. Otherwise `christmas` (person's theme is light or paper, or auto on a light
+  device) or `christmas-dark` (dark, dusk, forest, or auto on a dark device). `today` comes from
+  the app clock, so `?now=2027-01-01T10:00` shows the person's own theme again.
+- It is free for everyone, is never written to `settings.theme`, and needs no account. The
+  person's chosen theme is untouched and returns by itself on 1 January.
+- Tokens for `christmas` and `christmas-dark` in `tokens.css`, complete like the other themes:
+  red, green and gold, text contrast at least 4.5:1, the Paper theme's font stack. Warning,
+  critical and success colours must still read as what they are (red is decoration here, so a
+  critical message must not look like ordinary decoration, and a normal button must not look
+  like a warning).
+- Decoration, `src/ui/Christmas.tsx` + CSS, mounted once in the app shell (website and new tab
+  page; the popup gets the colours and font only). All `aria-hidden`, `pointer-events: none`:
+  - gentle snow: about 16 slow flakes behind the content, CSS only;
+  - a string of lights along the top of the page, in the page flow (it never covers anything),
+    twinkling slowly (no change faster than once a second);
+  - check-off: in a Christmas theme `CheckCircle` shows a small burst of snowflakes instead of
+    the plain pop.
+  With "reduce motion" on: no snow, lights do not twinkle, no burst.
+- Look card, first control, only while available and the theme is not High contrast: toggle
+  "Christmas theme", hint "On for everyone until December 31. Your own theme comes back after
+  that." Turning it off sets `christmasOff: true`. The Look summary on Setup says "Christmas"
+  while it is showing.
+- The two before-first-paint scripts (`index.html`, `extension/public/theme-boot.js`) make the
+  same choice from the device clock so the page does not flash the other theme.
+
+## 3. Guided import
+
+Nothing from Canvas is scheduled until the person has decided about it, one assignment at a time.
+
+- Waiting list: `src/features/import/inbox.ts`, a small zustand store saved in localStorage
+  `unstuck:inbox` as `{ v: 1, items: InboxItem[] }` (kept in step across tabs with the `storage`
+  event, like the plan). `InboxItem` = the candidate's `uid, title, courseName?, due,
+  originalDue, kind, estMin` plus `courseId?: string` (`undefined` = class not chosen yet,
+  `''` = no class). Items whose uid is now a task, or whose due time has passed, are dropped
+  whenever the list is read; an item whose class was deleted goes back to "not chosen". A later
+  import updates a waiting item's title and due date from Canvas. Erasing or replacing the plan (reset, restore a backup, copy from
+  the website) empties it.
+- Pure `src/features/import/triage.ts` (+ tests): `triage(candidates, state, waitingUids)` →
+  `fresh` (not a task, not ignored, not past, not already waiting), `changed` (already a task and
+  Canvas's original due date differs), `past` (new but already past).
+- Opening an import (any source): `changed` due dates are saved straight away with the existing
+  `confirmImport` ("Updated <n> due dates"), `fresh` goes onto the waiting list, the saved-link
+  bookkeeping that used to happen on Confirm happens now, and the walk-through opens. `past`
+  ones are left out with one line: "<n> past assignments left out." and a button "Go through
+  them too" that adds them to the list. Nothing found at all keeps today's messages.
+- The old review table, its bulk tools and its due-rule box are removed (the saved early-due rule
+  still applies automatically; it is edited in Setup). Dead helpers and their tests go too.
+- Walk-through (`ImportWalk`), shown where the review was:
+  1. Classes, only when a waiting item's class is not chosen yet: the existing "Classes" panel
+     (short editable names, New class / existing / No class), button "Continue". That creates the
+     classes, saves `importNames`, and sets `courseId` on the items.
+  2. One card per waiting assignment, soonest due first: "<i> of <n>", class tag, title, due
+     date, a small type select (the eight assignment types), then "How long will it take?" with
+     chips No prep, 15m, 30m, 45m, 1h, 1h 30m, 2h, 3h, 4h and "Other" (a minutes stepper). The
+     chosen chip starts on the class rule for that type if there is one, else the default for the
+     type (quiz 45m, test 4h, essay 3h, project 3h, lab 1h, discussion 20m, reading 30m, other
+     30m). Buttons: "Add to plan" (primary), "Already done", "Skip". Under the chips, when the
+     class is known and the type is not "other": a checkbox "Do this for every <class> <type>".
+     - Add to plan: saved as a normal task with that much time. With "No prep" chosen it is saved
+       as a no-prep task (below).
+     - Already done: saved finished (every piece `done`, no `doneOn`, nothing logged), so it never
+       shows in Done today and Canvas never offers it again.
+     - Skip: saved with `cut: true`: in the task list as "Not scheduled", no study time, no
+       warnings, "Put back in the plan" restores it.
+     - The checkbox, on Add to plan only: also saves a class rule for that type with the chosen
+       time (or No prep).
+     - "Back" undoes the whole previous step (the saved task, any rule it made, anything that
+       rule set to no prep) and shows that card again. "Stop for now" leaves the rest waiting.
+  3. Whenever the next waiting item's class has a No prep rule that fits it, it is saved as a
+     no-prep task without a card. When that happens because of a rule just made:
+     "<n> more <class> <type plural> set to no prep."
+  4. End: "All caught up." and the counts that are not zero: "<a> added to your plan ·
+     <b> already done · <c> not scheduled · <d> no prep", button "See today".
+- Each decision is saved the moment it is made (the plan and its warnings only ever contain what
+  was confirmed). Leaving mid-way loses nothing.
+- Main page: when no Canvas banner is showing and the list is not empty, one quiet banner:
+  "<n> Canvas assignments are waiting. Nothing is scheduled until you go through them." with
+  "Go through them". The automatic check does not count waiting assignments as new
+  (`diffFeed` gets the waiting uids). The popup shows "<n> waiting from Canvas" as a link to the
+  full page.
+- `ignoredUids` is still respected but the import no longer adds to it.
+
+## 4. Class rules by assignment type
+
+- `src/features/courses/assignmentType.ts` (+ tests): `assignmentType(title): AssignmentType`,
+  first match wins, whole words, case-insensitive: essay (essay, paper, dbq) → project (project,
+  presentation, portfolio, poster) → quiz (quiz, quizzes) → test (test, tests, exam, exams,
+  midterm, final, finals) → lab (lab, labs) → discussion (discussion, discussions) → reading
+  (read, reading, readings, notes, annotate, annotations, chapter) → other. `TYPE_LABELS`
+  (plural, for rules: "Quizzes", "Tests and exams", "Reading and notes", "Essays and papers",
+  "Projects", "Labs", "Discussions", "Other homework"; singular for cards), `kindForType`
+  (quiz, test → `test`; essay, project → `project`; else `homework`), `defaultMinutes(type)`.
+  "Final draft / copy / version / reflection / submission" and "Test corrections" are not tests.
+- `src/features/courses/prepRules.ts` (+ tests): a rule is `{ id, type?, word?, minutes }`,
+  exactly one of `type` / `word`; `minutes: 0` means no prep. `word` is a word or short phrase
+  (up to 30 characters) matched whole-word, case-insensitive, in the title. `ruleFor(course,
+  title)`: word rules first, then the type rule, list order within each. At most 20 rules a
+  class. `planRuleApply(tasks, courseId, rule, makeChunks)` → the tasks to change and how many
+  were left alone because they were already started.
+- A no-prep task is a task with `cut: true` and `noPrep: true` (the engine already leaves cut
+  tasks out of the plan and every warning). It keeps pieces sized for its type so putting it
+  back works.
+  - Coming up and Today show it on its due day in the "Due:" line as "<title> (no prep)".
+  - Task list: its status reads "No prep"; other cut tasks read "Not scheduled". "Put back in
+    the plan" clears `cut` and `noPrep`. Once its due time has passed it is shown only under the
+    finished filter. The cut list ("What could go") does not list no-prep tasks.
+  - Task editor: "No prep time. This is only a date reminder." with "Give it study time".
+- Setup > Classes, in a class's edit form: "Rules for this class". Each rule on one line
+  ("Quizzes · No prep", "Title has "vocab" · 15m") with Remove. Add: a select of the eight types
+  plus "Title has a word…" (then a text box), a select for the time (No prep, 10m, 15m, 20m,
+  30m, 45m, 1h, 1h 30m, 2h, 3h, 4h), "Add rule". A second rule for the same type or word
+  replaces the first.
+- After a rule is saved, when it fits unfinished assignments of that class already in the plan
+  that it would change: "This also fits <n> assignments in your plan." with "Apply to them".
+  No prep → they become no-prep tasks. A time → tasks with nothing logged and nothing checked
+  off get pieces for that time (a no-prep task is put back in the plan with that time); started
+  ones are left alone ("<k> already started stay as they are."). Plainly skipped ("Not
+  scheduled") and finished tasks are never touched. Then "Changed <n> assignments." with Undo.
+  Only Canvas-imported tasks are ever changed (never manual or template tasks), only ones still
+  due in the future, only ones this rule is the winning rule for, and always in place (same
+  position, every other field kept). A task with pushed pieces counts as started. Undo skips any
+  task that was changed again in the meantime.
+- Rules are used by the import walk-through (section 3). Manual adds and templates ignore them.
+- Backups keep `prepRules` (cleaned on load: valid shape, minutes a whole number 0 to 600, at
+  most 20) and `noPrep`.
+
+## 5. Done today line
+
+- With no time logged it reads "<n> done". With time: "<n> done · <time> logged".

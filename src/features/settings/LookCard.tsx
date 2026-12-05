@@ -1,13 +1,23 @@
 import { accountsAvailable } from '../../lib/account'
-import { useStore } from '../../store'
-import { Badge, Chip, Stack, Text, Toggle, THEMES } from '../../ui'
+import { dateOf } from '../../engine/time'
+import { useNow, useStore } from '../../store'
+import { Badge, Chip, Stack, Text, Toggle, THEMES, christmasAvailable } from '../../ui'
 
 export function LookCard() {
   const settings = useStore((s) => s.state.settings)
   const act = useStore((s) => s.act)
   const locked = !settings.supporter
+  const showXmas = christmasAvailable(dateOf(useNow())) && settings.theme !== 'high-contrast'
   return (
     <Stack gap={3}>
+      {showXmas ? (
+        <Toggle
+          label="Christmas theme"
+          hint="On for everyone until December 31. Your own theme comes back after that."
+          checked={settings.christmasOff !== true}
+          onChange={(on) => act.updateSettings({ christmasOff: !on })}
+        />
+      ) : null}
       <fieldset className="set-fieldset">
         <legend>Theme</legend>
         <div className="set-chips">

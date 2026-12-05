@@ -58,6 +58,20 @@ describe('diffSignature', () => {
   })
 })
 
+describe('diffFeed with a waiting list', () => {
+  it('never counts a waiting uid as new', () => {
+    const d = diffFeed([cand('a', '2030-01-02T23:59'), cand('b', '2030-01-03T23:59')], { tasks: [], ignoredUids: [] }, new Set(['a']))
+    expect(d).toMatchObject({ newCount: 1, changedCount: 0 })
+    expect(d.candidates.map((c) => c.uid)).toEqual(['b'])
+  })
+  it('still reports a changed date for a task, and works with an empty set', () => {
+    const t = task('t1', 'a', '2030-01-02T23:59')
+    const c = cand('a', '2030-01-05T23:59', { existingTaskId: 't1' })
+    expect(diffFeed([c], { tasks: [t], ignoredUids: [] }, new Set(['a']))).toMatchObject({ changedCount: 1 })
+    expect(diffFeed([cand('z', '2030-01-02T23:59')], { tasks: [], ignoredUids: [] }, new Set())).toMatchObject({ newCount: 1 })
+  })
+})
+
 describe('bannerText', () => {
   it('uses singular and plural and omits a zero part', () => {
     expect(bannerText(2, 1)).toBe('Canvas has 2 new assignments and 1 changed date.')

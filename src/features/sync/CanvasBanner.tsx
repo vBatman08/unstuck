@@ -8,15 +8,21 @@ import { bannerText } from './diff'
 import { CANVAS_SESSION_ID, useSync } from './syncStore'
 import './sync.css'
 
-export function CanvasBanner() {
+/** The banner's text while it is showing, else null. */
+export function useCanvasBannerText(): string | null {
   const pending = useSync((s) => s.pending)
   const dismissed = useSync((s) => s.dismissedSignature)
   const hasLink = useStore((s) => !!pending && s.state.feeds.some((f) => f.kind === 'canvas' && !!f.url && f.id === pending.feedId))
   const sessionOn = useSync((s) => s.session !== null)
   const ok = !!pending && (pending.feedId === CANVAS_SESSION_ID ? sessionOn : hasLink)
   if (!pending || !ok || pending.signature === dismissed) return null
-  const text = bannerText(pending.newCount, pending.changedCount)
-  if (!text) return null
+  return bannerText(pending.newCount, pending.changedCount) || null
+}
+
+export function CanvasBanner() {
+  const pending = useSync((s) => s.pending)
+  const text = useCanvasBannerText()
+  if (!pending || !text) return null
   return (
     <section className="sync-banner" aria-label="Canvas">
       <p className="sync-text">

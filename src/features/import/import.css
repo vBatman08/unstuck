@@ -24,26 +24,27 @@
 .imp-feed-text { min-width: 0; }
 .imp-feed-text .u-text { margin: 0; }
 
-/* Review */
-.imp-panel { padding: var(--space-3) var(--space-4); background: var(--surface); border: var(--border-w) solid var(--border); border-radius: var(--radius-sm); }
-.imp-panel--sunken { background: var(--surface-2); }
-.imp-panel .u-text { margin: 0; }
-.imp-table { border: var(--border-w) solid var(--border); border-radius: var(--radius-sm); background: var(--surface); }
-.imp-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); padding: var(--row-pad) var(--space-3); border-top: var(--border-w) solid var(--border); }
-.imp-row:first-child { border-top: 0; }
-.imp-row--out { background: var(--surface-2); }
-.imp-r-title { flex: 1 1 180px; min-width: 0; display: flex; flex-direction: column; gap: var(--space-1); }
-.imp-r-title .u-text { margin: 0; }
-.imp-r-kind, .imp-r-est { flex: 1 1 auto; min-width: 0; }
-.imp-update { color: var(--text); }
-.imp-check { display: inline-flex; align-items: center; justify-content: center; min-width: var(--tap); min-height: var(--tap); flex: none; }
-.imp-check input { width: 18px; height: 18px; accent-color: var(--accent); margin: 0; }
-@media (min-width: 900px) {
-  .imp-row { display: grid; grid-template-columns: auto 1fr auto auto; }
-  .imp-row:has(.imp-r-sel) { grid-template-columns: auto auto 1fr auto auto; }
-  .imp-r-kind, .imp-r-est { flex: none; }
+/* Guided import: one calm card at a time */
+.imp-card { display: flex; flex-direction: column; gap: var(--space-3); max-width: 36rem; padding: var(--space-4); background: var(--surface); border: var(--border-w) solid var(--border); border-radius: var(--radius-sm); }
+.imp-card .u-text, .imp-card .imp-note { margin: 0; }
+.imp-pos { margin: 0; color: var(--text-muted); font-size: var(--fs-sm); }
+.imp-meta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); }
+.imp-title { margin: 0; font-size: var(--fs-lg); line-height: var(--lh-tight); overflow-wrap: anywhere; }
+.imp-title:focus { outline: none; }
+.imp-title:focus-visible { outline: 2px solid var(--focus, var(--accent)); outline-offset: 3px; border-radius: var(--radius-sm); }
+.imp-type { max-width: 16rem; }
+.imp-rule { display: flex; align-items: center; gap: var(--space-3); min-height: var(--tap); font-size: var(--fs-base); cursor: pointer; }
+.imp-rule input { width: 20px; height: 20px; flex: none; margin: 0; accent-color: var(--accent); }
+.imp-buttons { display: flex; flex-direction: column; gap: var(--space-2); }
+.imp-buttons-row { display: flex; gap: var(--space-2); }
+.imp-buttons-row .u-btn { flex: 1 1 0; justify-content: center; }
+.imp-foot { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
+.imp-pastline { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); }
+.imp-pastline .u-text { margin: 0; }
+@media (max-width: 599px) {
+  .imp-card { padding: var(--space-3); max-width: none; }
+  .imp-type { max-width: none; }
 }
-.imp-confirm { position: sticky; bottom: var(--safe-bottom); display: flex; flex-wrap: wrap; gap: var(--space-3); padding: var(--space-3) 0; background: var(--bg); }
 
 .imp-note { margin: 0; padding: var(--space-3) var(--space-4); border: var(--border-w) solid var(--border); border-radius: var(--radius-sm); background: var(--surface-2); color: var(--text); font-size: var(--fs-base); }
 .imp-note a { color: inherit; text-decoration: underline; }

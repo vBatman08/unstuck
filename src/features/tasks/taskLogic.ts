@@ -1,6 +1,7 @@
 // Pure helpers for the Tasks area. No React, no clock: callers pass `today` / `now`.
 import { applyEarlyDueRule, shiftDue } from '../../engine/bulk'
 import { addDays, at, fmtDue } from '../../engine/time'
+import { isPastNoPrep } from './noPrep'
 import type { Chunk, Course, EarlyDueRule, ISODate, ISODateTime, Schedule, Task, TaskKind, TaskStatus } from '../../types'
 
 export type TaskFilter = 'all' | 'homework' | 'project' | 'test' | 'done'
@@ -35,9 +36,12 @@ export function isTaskDone(t: Task): boolean {
   return t.chunks.length > 0 && t.chunks.every((c) => c.done)
 }
 
-export function matchesFilter(t: Task, f: TaskFilter): boolean {
+/** `now` hides a no-prep task whose time has passed, except under the finished filter. */
+export function matchesFilter(t: Task, f: TaskFilter, now?: ISODateTime): boolean {
+  const past = now !== undefined && isPastNoPrep(t, now)
+  if (f === 'done') return isTaskDone(t) || past
+  if (past) return false
   if (f === 'all') return true
-  if (f === 'done') return isTaskDone(t)
   return t.kind === f
 }
 
@@ -71,13 +75,13 @@ export function groupTasks(tasks: Task[], courses: Course[]): TaskGroup[] {
 }
 
 export type RowState =
-  | { kind: 'cut' }
+  | { kind: 'cut'; noPrep: boolean }
   | { kind: 'done' }
   | { kind: 'passed' }
   | { kind: 'active'; late: boolean; lateMin: number; overdue: boolean; noTime: boolean; unplacedMin: number; finishDate?: ISODate }
 
 export function rowState(t: Task, s: TaskStatus | undefined): RowState {
-  if (t.cut) return { kind: 'cut' }
+  if (t.cut) return { kind: 'cut', noPrep: t.noPrep === true }
   if (isTaskDone(t)) return { kind: 'done' }
   if (s?.passed) return { kind: 'passed' }
   const lateMin = s?.lateMin ?? 0

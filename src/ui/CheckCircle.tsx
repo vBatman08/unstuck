@@ -6,9 +6,45 @@
 // two-note chime (generated with WebAudio, no files). The animation is skipped when the OS asks for
 // reduced motion. Pass silent to suppress the sound (e.g. when un-doing programmatically).
 import { useEffect, useRef, useState } from 'react'
+import type { MouseEvent } from 'react'
 import { Check } from 'lucide-react'
 import { useStore } from '../store'
 import { cx } from './cx'
+import { isChristmasTheme } from './christmas'
+import './ChristmasDecor.css'
+
+const BURST = [0, 60, 120, 180, 240, 300].map((deg) => {
+  const r = (deg * Math.PI) / 180
+  return { bx: `${Math.round(Math.cos(r) * 15)}px`, by: `${Math.round(Math.sin(r) * 15)}px` }
+})
+
+let burstsOff = false
+/** The extension popup turns the check-off burst off (a fixed element would be clipped there). */
+export function setCheckBurstEnabled(on: boolean): void {
+  burstsOff = !on
+}
+
+/** Snowflakes at the centre of the box, on <body>, so they outlive the row. Removed after about 800ms. */
+function spawnBurst(from: HTMLElement): void {
+  try {
+    const r = from.getBoundingClientRect()
+    const box = document.createElement('span')
+    box.className = 'u-snowburst'
+    box.setAttribute('aria-hidden', 'true')
+    box.style.left = `${r.left + r.width / 2}px`
+    box.style.top = `${r.top + r.height / 2}px`
+    for (const b of BURST) {
+      const f = document.createElement('span')
+      f.style.setProperty('--bx', b.bx)
+      f.style.setProperty('--by', b.by)
+      box.appendChild(f)
+    }
+    document.body.appendChild(box)
+    window.setTimeout(() => box.remove(), 800)
+  } catch {
+    /* decoration only */
+  }
+}
 
 export interface CheckCircleProps {
   checked: boolean
@@ -61,13 +97,18 @@ export function CheckCircle({ checked, onChange, label, size = 'md', disabled, s
   const timer = useRef<number | undefined>(undefined)
   useEffect(() => () => window.clearTimeout(timer.current), [])
 
-  const click = () => {
+  const click = (e: MouseEvent<HTMLButtonElement>) => {
     const next = !checked
     if (next) {
       if (!reducedMotion()) {
-        setPop(true)
+        const xmas = isChristmasTheme(document.documentElement.getAttribute('data-theme') ?? '')
+        setPop(!xmas)
         window.clearTimeout(timer.current)
-        timer.current = window.setTimeout(() => setPop(false), 600)
+        if (xmas) {
+          if (!burstsOff) spawnBurst(e.currentTarget)
+        } else {
+          timer.current = window.setTimeout(() => setPop(false), 600)
+        }
       }
       if (sounds && !silent && !reducedMotion()) playChime()
     }

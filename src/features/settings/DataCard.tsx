@@ -10,6 +10,7 @@ import { useNow, useStore } from '../../store'
 import type { AppState } from '../../types'
 import { Button, Card, ConfirmDialog, Stack, Text, useToast } from '../../ui'
 import { FileButton } from '../import/FileButton'
+import { useInbox } from '../import/inbox'
 
 export function DataCard() {
   const state = useStore((s) => s.state)
@@ -24,7 +25,20 @@ export function DataCard() {
     downloadBackup(state, now)
     toast.show('Backup downloaded')
   }
-  const undoTo = (prev: AppState, msg: string) => toast.show(msg, { action: { label: 'Undo', onClick: () => act.replaceAll(prev) } })
+  /** Erasing or replacing the plan also empties the waiting list; Undo brings it back with the plan. */
+  const undoTo = (prev: AppState, msg: string) => {
+    const waiting = useInbox.getState().items
+    useInbox.getState().clear()
+    toast.show(msg, {
+      action: {
+        label: 'Undo',
+        onClick: () => {
+          act.replaceAll(prev)
+          useInbox.getState().add(waiting)
+        },
+      },
+    })
+  }
 
   return (
     <Card>

@@ -10,6 +10,19 @@ export type ClockTime = string
 
 export type TaskKind = 'homework' | 'project' | 'test'
 
+/** Finer label than TaskKind, guessed from the title. Used only by class rules and the import walk-through (SPEC Revision 7). */
+export type AssignmentType = 'quiz' | 'test' | 'reading' | 'essay' | 'project' | 'lab' | 'discussion' | 'other'
+
+/** "In this class, assignments like this take this long." Exactly one of `type` / `word` is set. */
+export interface PrepRule {
+  id: string
+  type?: AssignmentType
+  /** A word or short phrase in the title (whole word, any case). */
+  word?: string
+  /** 0 = no prep time. */
+  minutes: number
+}
+
 export interface Course {
   id: string
   name: string
@@ -21,6 +34,8 @@ export interface Course {
   homeworkDays: number[]
   /** Canvas class names that map to this class, so a renamed class is still found on the next import. */
   importNames?: string[]
+  /** Per-class rules by assignment type (SPEC Revision 7). */
+  prepRules?: PrepRule[]
 }
 
 /** One checkable piece of a task. */
@@ -50,6 +65,8 @@ export interface Task {
   source: { type: 'manual' | 'template' | 'canvas'; uid?: string; templateId?: string; groupId?: string }
   /** Cut from the plan by the user: kept in the list but not scheduled. */
   cut?: boolean
+  /** Only ever set together with `cut`: a date reminder that needs no study time (SPEC Revision 7). */
+  noPrep?: boolean
   /** Do not schedule any of this task before this date ("not today" moves it to tomorrow). */
   startOn?: ISODate
   /** Most minutes to plan for this task on one day ("max per sitting"). Undefined = no limit. */
@@ -133,6 +150,8 @@ export interface Settings {
   /** The single post-milestone donation ask has been shown (it is shown at most once, ever). */
   supportAskShown: boolean
   onboarded: boolean
+  /** The Christmas theme (December 2026) was turned off in Look. */
+  christmasOff?: boolean
 }
 
 export interface AppState {

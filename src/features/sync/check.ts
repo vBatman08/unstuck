@@ -5,6 +5,8 @@ import { nowLocal } from '../../engine/time'
 import { FeedLimitError, fetchFeed } from '../../lib/fetchFeed'
 import { useStore } from '../../store'
 import type { CalendarFeed, ImportCandidate } from '../../types'
+import { readWaiting } from '../import/inbox'
+import { tidyCandidates } from '../import/tidyTitle'
 import { diffFeed, diffSignature } from './diff'
 import { utcDay } from './schedule'
 import { useSync } from './syncStore'
@@ -12,8 +14,10 @@ import { useSync } from './syncStore'
 export type CheckResult =
   | { kind: 'busy' } // another check was already running; nothing was done
   | { kind: 'empty' } // the feed has no assignments in it
-  | { kind: 'nothing' } // nothing new, nothing changed
-  | { kind: 'review'; candidates: ImportCandidate[]; newCount: number; changedCount: number }
+  /** nothing new, nothing changed. all: everything in the source, so past assignments can still be offered. */
+  | { kind: 'nothing'; all: ImportCandidate[] }
+  /** candidates: what is worth a banner (new and moved). all: everything in the source, tidied, for opening the import. */
+  | { kind: 'review'; candidates: ImportCandidate[]; all: ImportCandidate[]; newCount: number; changedCount: number }
 
 /** Where a check reads from: an id for "last checked" and the banner, and a loader that gives the events. */
 export interface CheckSource {
@@ -29,15 +33,16 @@ export async function runCheck(source: CheckSource, opts: { setBanner: boolean }
   try {
     const events = await source.load()
     const state = useStore.getState().state
-    const all = canvasCandidates(events, state, nowLocal())
+    const all = tidyCandidates(canvasCandidates(events, state, nowLocal()), state.courses)
     sync.markChecked(source.id, Date.now())
     if (all.length === 0) return { kind: 'empty' }
-    const diff = diffFeed(all, state)
+    // Assignments already waiting do not count as new.
+    const diff = diffFeed(all, state, new Set(readWaiting().map((i) => i.uid)))
     if (diff.candidates.length === 0) {
       if (useSync.getState().pending?.feedId === source.id) sync.setPending(null)
-      return { kind: 'nothing' }
+      return { kind: 'nothing', all }
     }
-    if (!opts.setBanner) return { kind: 'review', ...diff }
+    if (!opts.setBanner) return { kind: 'review', all, ...diff }
     sync.setPending({
       feedId: source.id,
       candidates: diff.candidates,
@@ -45,7 +50,7 @@ export async function runCheck(source: CheckSource, opts: { setBanner: boolean }
       changedCount: diff.changedCount,
       signature: diffSignature(diff.candidates),
     })
-    return { kind: 'review', ...diff }
+    return { kind: 'review', all, ...diff }
   } catch (e) {
     useSync.getState().markChecked(source.id, Date.now())
     if (e instanceof FeedLimitError) useSync.getState().markLimited(utcDay(Date.now()))

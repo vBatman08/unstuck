@@ -1,18 +1,20 @@
 // "Coming up": a responsive grid of the planner's day cards. Under 600px tomorrow is open and every
 // later day is one tappable summary line that expands in place (kept while this view is mounted).
-import { useMemo, useState } from 'react'
+import { useState } from 'react'
 import { CalendarDays } from 'lucide-react'
 import { fmtDate, fmtDue, fmtMin, fmtRelDay, weekdayOf } from '../../engine/time'
 import { navigate } from '../../lib/router'
 import { useNow, useStore } from '../../store'
 import { Button, Chip, Disclosure, EmptyState, ProgressBar, Text, useIsNarrow, useToast } from '../../ui'
-import type { DayPlan, Task } from '../../types'
+import type { DayPlan } from '../../types'
 import type { Piece } from '../items/pieces'
 import { useSharedSchedule } from '../blocks/useDayPlan'
 import { DayBlocks } from '../blocks/DayBlocks'
 import { AllocationList } from '../items/AllocationList'
 import { daysToShow } from '../today/logic'
-import { capacityOf, deadlinesOn, isWeekend, openTasks } from '../plan/planLogic'
+import { capacityOf, isWeekend } from '../plan/planLogic'
+import { dueItemsOn, dueTitle } from '../tasks/noPrep'
+import type { DueItem } from '../tasks/noPrep'
 
 type Range = 3 | 7 | 30
 const RANGES: { value: Range; label: string }[] = [
@@ -30,7 +32,6 @@ export function ComingUp({ onStart }: { onStart?: (p: Piece) => void }) {
   const narrow = useIsNarrow()
   const [range, setRange] = useState<Range>(3)
   const [openDays, setOpenDays] = useState<Record<string, boolean>>({})
-  const open = useMemo(() => openTasks(state, schedule), [state, schedule])
   const days = daysToShow(
     schedule.days.filter((d) => d.date > schedule.today),
     range,
@@ -81,7 +82,7 @@ export function ComingUp({ onStart }: { onStart?: (p: Piece) => void }) {
                 <DayCard
                   day={d}
                   today={schedule.today}
-                  due={deadlinesOn(open, d.date)}
+                  due={dueItemsOn(state.tasks, schedule, d.date, now)}
                   narrow={narrow}
                   expanded={openDays[d.date] ?? fmtRelDay(d.date, schedule.today) === 'tomorrow'}
                   onToggle={(v) => setOpenDays((m) => ({ ...m, [d.date]: v }))}
@@ -99,7 +100,7 @@ export function ComingUp({ onStart }: { onStart?: (p: Piece) => void }) {
 interface DayCardProps {
   day: DayPlan
   today: string
-  due: Task[]
+  due: DueItem[]
   narrow: boolean
   expanded: boolean
   onToggle: (open: boolean) => void
@@ -127,8 +128,8 @@ function DayCard({ day: d, today, due, narrow, expanded, onToggle, onAddHomework
       </span>
       {due.length > 0 ? (
         <span className="sc-day-badges">
-          {due.map((t) => (
-            <span key={t.id} className="sc-exb">Due: {t.title}, {fmtDue(t.due).split(' ').slice(1).join(' ')}</span>
+          {due.map((i) => (
+            <span key={i.task.id} className="sc-exb">Due: {dueTitle(i)}, {fmtDue(i.task.due).split(' ').slice(1).join(' ')}</span>
           ))}
         </span>
       ) : null}

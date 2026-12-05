@@ -34,7 +34,7 @@ export function DoneToday({ items, today }: { items: DoneItem[]; today: string }
   return (
     <section aria-label="Done today">
       <h3 className="u-sr-only">Done today</h3>
-      <Disclosure summary={<span className="sc-done-sum">{items.length} done <span className="sc-muted">· {fmtMin(total)} logged</span></span>}>
+      <Disclosure summary={<span className="sc-done-sum">{items.length} done{total > 0 ? <span className="sc-muted"> · {fmtMin(total)} logged</span> : null}</span>}>
       <ul className="it-rows" aria-label="Done today">
         {items.map((it) => {
           const hw = it.kind === 'homework'

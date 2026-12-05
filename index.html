@@ -3,6 +3,29 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <script>
+      // Before first paint: the saved theme, or the Christmas one in December 2026 (mirrors src/ui/christmas.ts).
+      (function () {
+        try {
+          var raw = localStorage.getItem('unstuck:v1')
+          // First visit (nothing saved yet): carry on as the light theme, Christmas allowed.
+          var settings = raw ? JSON.parse(raw).settings : { theme: 'light' }
+          var theme = settings.theme
+          var known = ['auto', 'light', 'dark', 'dusk', 'forest', 'paper', 'high-contrast']
+          if (known.indexOf(theme) === -1) return
+          var d = new Date()
+          var pad = function (n) { return (n < 10 ? '0' : '') + n }
+          var today = d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate())
+          if (today >= '2026-12-01' && today <= '2026-12-31' && settings.christmasOff !== true && theme !== 'high-contrast') {
+            var dark = theme === 'auto' ? window.matchMedia('(prefers-color-scheme: dark)').matches : ['dark', 'dusk', 'forest'].indexOf(theme) !== -1
+            theme = dark ? 'christmas-dark' : 'christmas'
+          }
+          document.documentElement.setAttribute('data-theme', theme)
+        } catch {
+          /* leave the default */
+        }
+      })()
+    </script>
     <title>Unstuck</title>
     <meta name="description" content="A calm schedule planner for students. Tell it your deadlines and free time and it shows one clear next step." />
     <meta name="theme-color" content="#f5f4ef" media="(prefers-color-scheme: light)" />

@@ -10,6 +10,7 @@ import { Button, Chip, Row, Stack, Text, useToast } from '../../ui'
 import { PRESETS, presetAdditions } from '../blocks/blockMath'
 import { WeeklyBlocksEditor } from '../blocks/WeeklyBlocksEditor'
 import { CourseManager } from '../courses/CourseManager'
+import { useInbox } from '../import/inbox'
 import { buildSampleState } from '../demo/sampleState'
 import './onboarding.css'
 
@@ -44,9 +45,20 @@ export function Onboarding() {
   }
   const loadSample = () => {
     const prev = useStore.getState().state
+    // The waiting list belonged to the plan that is being replaced; Undo brings it back with the plan.
+    const waiting = useInbox.getState().items
     act.replaceAll(buildSampleState(dateOf(now)))
+    useInbox.getState().clear()
     navigate('/today')
-    toast.show('Loaded a sample plan.', { action: { label: 'Undo', onClick: () => act.replaceAll(prev) } })
+    toast.show('Loaded a sample plan.', {
+      action: {
+        label: 'Undo',
+        onClick: () => {
+          act.replaceAll(prev)
+          useInbox.getState().add(waiting)
+        },
+      },
+    })
   }
 
   return (

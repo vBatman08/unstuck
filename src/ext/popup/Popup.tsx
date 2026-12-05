@@ -2,13 +2,17 @@
 // Same store and same check-off action as the Today card (Undo toast included). No menus, no timer.
 import { useEffect, useMemo } from 'react'
 import { TriangleAlert } from 'lucide-react'
+import { useWaiting } from '../../features/import/inbox'
 import { groupHomework } from '../../features/items/groupPieces'
 import { HomeworkGroupRow, ItemRow } from '../../features/items/ItemRow'
 import { pieceMeta, pieceName, pieceRowTitle } from '../../features/items/pieces'
 import type { Piece } from '../../features/items/pieces'
 import { usePieceActions } from '../../features/items/usePieceActions'
 import { useMessages, useNow, useSchedule, useStore } from '../../store'
-import { applyTheme, Button, CheckCircle, ToastHost } from '../../ui'
+import { applyTheme, Button, CheckCircle, setCheckBurstEnabled, ToastHost, useEffectiveTheme } from '../../ui'
+
+// No snowflake burst in the small popup.
+setCheckBurstEnabled(false)
 import { extApi } from '../browser'
 import { buildPopupModel, doneLine, earlierLine } from './popupModel'
 import './popup.css'
@@ -30,7 +34,8 @@ export function Popup() {
   const schedule = useSchedule()
   const messages = useMessages()
   const actions = usePieceActions()
-  const theme = state.settings.theme
+  const theme = useEffectiveTheme()
+  const waiting = useWaiting().length
 
   useEffect(() => applyTheme(theme), [theme])
 
@@ -88,6 +93,11 @@ export function Popup() {
               <p className="px-text px-empty">{model.emptyText}</p>
             )}
 
+            {waiting > 0 ? (
+              <button type="button" className="px-link" onClick={openPlan}>
+                <span className="px-clamp">{waiting} waiting from Canvas</span>
+              </button>
+            ) : null}
             {model.earlierCount > 0 ? (
               <button type="button" className="px-link" onClick={openPlan}>
                 {earlierLine(model.earlierCount)}

@@ -4,6 +4,7 @@
 // 10 minutes and the value itself is under 10 minutes old; anything else is deleted and ignored.
 import { useCallback, useEffect, useState } from 'react'
 import { useAccount } from '../../lib/account'
+import { useInbox } from '../../features/import/inbox'
 import { useStore } from '../../store'
 import type { AppState } from '../../types'
 import { useToast } from '../../ui'
@@ -126,10 +127,19 @@ export function useBridge(): Bridge {
         return
       }
       const prev = useStore.getState().state
+      const waiting = useInbox.getState().items
       useStore.getState().act.replaceAll(pending.state)
+      // The waiting list belonged to the plan that was just replaced.
+      useInbox.getState().clear()
       finishPlan(extApi())
       toast.show('Plan copied from the website.', {
-        action: { label: 'Undo', onClick: () => useStore.getState().act.replaceAll(prev) },
+        action: {
+          label: 'Undo',
+          onClick: () => {
+            useStore.getState().act.replaceAll(prev)
+            useInbox.getState().add(waiting)
+          },
+        },
       })
     })()
   }, [pending, toast, finishPlan])

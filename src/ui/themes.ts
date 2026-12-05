@@ -23,7 +23,8 @@ const DARK_META = '#141417'
 /** Set data-theme on <html> and keep the browser UI colour (theme-color) in step. */
 export function applyTheme(id: string): void {
   if (typeof document === 'undefined') return
-  const theme = THEMES.some((t) => t.id === id) ? id : 'light'
+  // 'christmas' and 'christmas-dark' are seasonal, applied on top of the person's theme (see christmas.ts).
+  const theme = THEMES.some((t) => t.id === id) || id === 'christmas' || id === 'christmas-dark' ? id : 'light'
   const root = document.documentElement
   root.setAttribute('data-theme', theme)
   const metas = document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]')

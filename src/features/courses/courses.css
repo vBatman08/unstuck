@@ -19,3 +19,13 @@
 .cm-colour svg { width: 24px; height: 24px; stroke-width: 3; }
 .cm-name { flex: 0 1 auto; min-width: 0; min-height: var(--tap); display: inline-flex; align-items: center; padding: 0; background: none; border: 0; border-radius: var(--radius-sm); color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .cm-name .u-tag { max-width: 100%; overflow-wrap: anywhere; }
+.cm-rules h3 { margin: 0; font-size: var(--fs-md, 1rem); }
+.cm-rule-list { list-style: none; margin: 0; padding: 0; }
+.cm-rule { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); border-bottom: var(--border-w) solid var(--border); }
+.cm-rule-text { min-width: 0; overflow-wrap: anywhere; }
+.cm-fit { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-3); }
+.cm-fit-note { flex-basis: 100%; }
+.cm-rule-add { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--space-2); }
+.cm-rule-add > .u-field { flex: 1 1 9rem; }
+.cm-rule-add > .u-btn, .cm-rule-add > button { flex: none; align-self: flex-start; }
+.cm-tools { display: flex; flex-wrap: wrap; gap: var(--space-2); }

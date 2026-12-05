@@ -13,6 +13,7 @@ import { BulkBar, BulkDates } from './BulkDates'
 import { CutList } from './CutList'
 import { TaskEditor } from './TaskEditor'
 import { TaskRow } from './TaskRow'
+import { PUT_BACK_PATCH, flagsOf } from './noPrep'
 import { FILTER_OPTIONS, describeDays, groupTasks, matchesFilter } from './taskLogic'
 import type { TaskFilter } from './taskLogic'
 import './tasks.css'
@@ -29,7 +30,8 @@ export function TasksView() {
   const act = useStore((s) => s.act)
   const schedule = useSchedule()
   const toast = useToast()
-  const today = dateOf(useNow())
+  const now = useNow()
+  const today = dateOf(now)
   const narrow = useIsNarrow()
   const [filter, setFilter] = useState<TaskFilter>('all')
   const [selectMode, setSelectMode] = useState(false)
@@ -41,7 +43,7 @@ export function TasksView() {
   const openId = query.get('open') ?? undefined
   const cutMode = query.get('cut') === '1'
 
-  const visible = useMemo(() => tasks.filter((t) => matchesFilter(t, filter)), [tasks, filter])
+  const visible = useMemo(() => tasks.filter((t) => matchesFilter(t, filter, now)), [tasks, filter, now])
   const groups = useMemo(() => groupTasks(visible, courses), [visible, courses])
   const selectedTasks = tasks.filter((t) => selected.includes(t.id))
 
@@ -145,8 +147,9 @@ export function TasksView() {
                 onOpen={() => navigate(`/tasks?open=${t.id}`)}
                 onToggleDone={(d) => finish(t, d)}
                 onPutBack={() => {
-                  act.setTaskCut({ id: t.id, cut: false })
-                  toast.show(`Put ${t.title} back in the plan`, { action: { label: 'Undo', onClick: () => act.setTaskCut({ id: t.id, cut: true }) } })
+                  const before = flagsOf(t)
+                  act.updateTask({ id: t.id, patch: PUT_BACK_PATCH })
+                  toast.show(`Put ${t.title} back in the plan`, { action: { label: 'Undo', onClick: () => act.updateTask({ id: t.id, patch: before }) } })
                 }}
               />
             )

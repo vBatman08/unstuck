@@ -370,3 +370,94 @@
   --course-7: #d6e655;
   --on-course: #000000;
 }
+
+/* Christmas (1 to 31 December 2026, applied by effectiveTheme, never saved): cream, pine green accent,
+   gold and berry red as decoration. Critical stays a plain red message on a pink wash and warn stays amber;
+   the accent (buttons) is green so nothing ordinary looks like a warning. */
+:root[data-theme='christmas'] {
+  color-scheme: light;
+  --font: Charter, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+  --bg: #f8f2e6;
+  --surface: #fffdf7;
+  --surface-2: #f0e8d6;
+  --border: #e4d9c0;
+  --btn-border: #c9bb98;
+  --control-border: #7d7058;
+  --text: #211a16;
+  --text-muted: #5c5148;
+  --accent: #1d6a3c;
+  --accent-hover: #15532e;
+  --accent-soft: #e0eddf;
+  --on-accent: #ffffff;
+  --focus: #1d4fbf;
+  --overlay: rgb(33 26 22 / 0.45);
+
+  --critical: #a8161c;
+  --critical-bg: #fde6e3;
+  --warn: #8f5600;
+  --warn-bg: #fff1d2;
+  --ahead: #437100;
+  --ahead-bg: #e3f3e6;
+  --info: #1d5a56;
+  --info-bg: #dcecea;
+
+  --course-0: #3f5bd9;
+  --course-1: #b8321f;
+  --course-2: #7a3fd1;
+  --course-3: #177540;
+  --course-4: #0b7489;
+  --course-5: #8f5600;
+  --course-6: #b0305f;
+  --course-7: #4d6b00;
+  --on-course: #ffffff;
+
+  --xmas-red: #c8222b;
+  --xmas-green: #1d7a45;
+  --xmas-gold: #d9a21b;
+  --xmas-snow: #dfe9f1;
+  --xmas-snow-edge: #9fb4c4;
+}
+
+:root[data-theme='christmas-dark'] {
+  color-scheme: dark;
+  --font: Charter, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+  --bg: #111f19;
+  --surface: #192b23;
+  --surface-2: #213a2f;
+  --border: #33504a;
+  --btn-border: #4b6b5d;
+  --control-border: #7f9d8e;
+  --text: #f4ede0;
+  --text-muted: #b9c7bb;
+  --accent: #6fcf8f;
+  --accent-hover: #8fdca8;
+  --accent-soft: #1f3a2a;
+  --on-accent: #0c1a12;
+  --focus: #9ec8ff;
+  --overlay: rgb(0 8 4 / 0.65);
+
+  --critical: #ff9e91;
+  --critical-bg: #3f2023;
+  --warn: #f2c067;
+  --warn-bg: #3a2c12;
+  --ahead: #c4e38a;
+  --ahead-bg: #1b3a28;
+  --info: #9fd8d0;
+  --info-bg: #1b3a3a;
+
+  --course-0: #8da2ff;
+  --course-1: #f0906a;
+  --course-2: #bb9af2;
+  --course-3: #6fcf86;
+  --course-4: #4fc8cc;
+  --course-5: #e0a24a;
+  --course-6: #ee8cb4;
+  --course-7: #b5cc5a;
+  --on-course: #101014;
+
+  --xmas-red: #e0454d;
+  --xmas-green: #3fae6a;
+  --xmas-gold: #f0c64a;
+  --xmas-snow: #ffffff;
+  --xmas-snow-edge: #c9d8e4;
+}

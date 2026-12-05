@@ -5,7 +5,7 @@ import { accountsAvailable, isSupporter, useAccount } from './lib/account'
 import { useRoute, viewForRoute } from './lib/router'
 import { useNow, useStore } from './store'
 import { dateOf } from './engine/time'
-import { THEMES, ToastHost, applyTheme } from './ui'
+import { Christmas, THEMES, ToastHost, applyTheme, useEffectiveTheme } from './ui'
 import { loadDemoFromUrl } from './features/demo/loadFromUrl'
 import { Onboarding } from './features/onboarding/Onboarding'
 import { ReminderScheduler } from './features/reminders/ReminderScheduler'
@@ -28,7 +28,7 @@ const bridge = ExtBridge ? (
 export default function App() {
   const route = useRoute()
   const view = viewForRoute(route)
-  const theme = useStore((s) => s.state.settings.theme)
+  const theme = useEffectiveTheme()
   const onboarded = useStore((s) => s.state.settings.onboarded)
   const act = useStore((s) => s.act)
   const mainRef = useRef<HTMLElement>(null)
@@ -103,6 +103,7 @@ export default function App() {
 
   return (
     <div className="app-wrap">
+      <Christmas />
       <ReminderScheduler />
       <a className="app-skip" href="#main" onClick={(e) => { e.preventDefault(); mainRef.current?.focus() }}>
         Skip to content

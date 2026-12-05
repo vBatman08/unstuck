@@ -81,4 +81,42 @@ describe('backup', () => {
     const bad = parseBackup(JSON.stringify(dirty))
     expect(bad.ok && 'importNames' in bad.state.courses[0]).toBe(false)
   })
+  it('keeps and cleans prepRules and noPrep', () => {
+    const s = sample()
+    s.courses[0].prepRules = [{ id: 'r1', type: 'quiz', minutes: 0 }, { id: 'r2', word: 'vocab', minutes: 15 }]
+    s.tasks[0].cut = true
+    s.tasks[0].noPrep = true
+    expect(parseBackup(exportBackup(s, '2026-12-02T10:00'))).toEqual({ ok: true, state: s })
+    const dirty = JSON.parse(exportBackup(s, '2026-12-02T10:00'))
+    dirty.state.courses[0].prepRules = [
+      { id: 'a', type: 'quiz', word: 'x', minutes: 5 },
+      { id: 'b', word: '  vocab  ', minutes: 10 },
+      { id: 'c', type: 'bogus', minutes: 10 },
+      { id: 'd', type: 'lab', minutes: 1.5 },
+      { id: 'e', type: 'lab', minutes: 601 },
+      'junk',
+    ]
+    const out = parseBackup(JSON.stringify(dirty))
+    expect(out.ok && out.state.courses[0].prepRules).toEqual([{ id: 'b', word: 'vocab', minutes: 10 }])
+    dirty.state.courses[0].prepRules = [{ id: 'a', type: 'quiz', word: 'x', minutes: 5 }]
+    const none = parseBackup(JSON.stringify(dirty))
+    expect(none.ok && 'prepRules' in none.state.courses[0]).toBe(false)
+    dirty.state.courses[0].prepRules = 'nope'
+    const bad = parseBackup(JSON.stringify(dirty))
+    expect(bad.ok && 'prepRules' in bad.state.courses[0]).toBe(false)
+  })
+  it('keeps noPrep only on a cut task where it is true', () => {
+    const s = sample()
+    const j = JSON.parse(exportBackup(s, '2026-12-02T10:00'))
+    j.state.tasks[0].noPrep = true
+    const notCut = parseBackup(JSON.stringify(j))
+    expect(notCut.ok && 'noPrep' in notCut.state.tasks[0]).toBe(false)
+    j.state.tasks[0].cut = true
+    j.state.tasks[0].noPrep = 'yes'
+    const junk = parseBackup(JSON.stringify(j))
+    expect(junk.ok && 'noPrep' in junk.state.tasks[0]).toBe(false)
+    j.state.tasks[0].noPrep = false
+    const f = parseBackup(JSON.parse(JSON.stringify(j)) && JSON.stringify(j))
+    expect(f.ok && 'noPrep' in f.state.tasks[0]).toBe(false)
+  })
 })

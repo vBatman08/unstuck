@@ -16,7 +16,7 @@ export function CutList() {
   const schedule = useSchedule()
   const toast = useToast()
   const candidates = useMemo(() => cutCandidates(tasks, schedule), [tasks, schedule])
-  const alreadyCut = tasks.filter((t) => t.cut)
+  const alreadyCut = tasks.filter((t) => t.cut && !t.noPrep)
   const short = schedule.totalShortfallMin
 
   const cut = (id: string, title: string, remainingMin: number) => {

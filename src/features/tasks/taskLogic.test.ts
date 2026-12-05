@@ -78,6 +78,24 @@ describe('rowState', () => {
   })
 })
 
+describe('matchesFilter and no prep', () => {
+  const np = task({ cut: true, noPrep: true, due: '2026-12-03T09:00' })
+  it('hides a past no-prep task except under the finished filter', () => {
+    expect(matchesFilter(np, 'all', '2026-12-03T10:00')).toBe(false)
+    expect(matchesFilter(np, 'homework', '2026-12-03T10:00')).toBe(false)
+    expect(matchesFilter(np, 'done', '2026-12-03T10:00')).toBe(true)
+  })
+  it('keeps a no-prep task that is still ahead, and plain cut tasks', () => {
+    expect(matchesFilter(np, 'all', '2026-12-03T08:00')).toBe(true)
+    expect(matchesFilter(np, 'done', '2026-12-03T08:00')).toBe(false)
+    expect(matchesFilter(task({ cut: true }), 'all', '2027-01-01T00:00')).toBe(true)
+  })
+  it('reports which kind of cut task a row is', () => {
+    expect(rowState(np, undefined)).toEqual({ kind: 'cut', noPrep: true })
+    expect(rowState(task({ cut: true }), undefined)).toEqual({ kind: 'cut', noPrep: false })
+  })
+})
+
 describe('cutCandidates', () => {
   it('orders by remaining desc then later deadline first, skipping cut, done and passed', () => {
     const big = task({ id: 'big', chunks: [chunk({ estMin: 120 })] })
