@@ -1,7 +1,8 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { createSessionFor } from './app.ts'
+import { TIMEOUT_MS, USER_AGENT, fetchCalendar } from './ics.ts'
 import { verifyGoogleIdToken } from './google.ts'
-import { bump, purgeOld, normaliseIp } from './ratelimit.ts'
+import { bump, dayOf, hashIp, purgeOld, normaliseIp } from './ratelimit.ts'
 import { signToken, verifyToken } from './token.ts'
 import { CLIENT_ID, NOW, kofiBody, makeKey, post, setup } from './testutil.ts'
 
@@ -183,7 +184,7 @@ describe('/api/ics', () => {
     const r = (f: typeof fetch) => t.call('/api/ics', post(good, { 'CF-Connecting-IP': `10.0.0.${++n}` }), { fetch: f })
     expect((await r(async () => new Response('<html>'))).status).toBe(422)
     expect((await r(async () => new Response('x', { status: 500 }))).status).toBe(502)
-    expect((await r(async () => new Response('BEGIN:VCALENDAR' + 'x'.repeat(2 * 1024 * 1024 + 5)))).status).toBe(413)
+    expect((await r(async () => new Response('BEGIN:VCALENDAR' + 'x'.repeat(5 * 1024 * 1024 + 5)))).status).toBe(413)
     expect((await r(async () => new Response(null, { status: 302, headers: { location: 'http://127.0.0.1/' } }))).status).toBe(502)
     const ok = await r(feed())
     expect(ok.status).toBe(200)
@@ -290,5 +291,230 @@ describe('CORS', () => {
   it('has no dev shortcut in the production router', async () => {
     const t = setup()
     expect((await t.call('/api/dev/login', post({ email: 'a@b.com' }))).status).toBe(404)
+  })
+})
+
+describe('calendar relay: user agent, reasons, failed tries', () => {
+  const url = 'https://canvas.example.edu/feed.ics'
+  const okText = 'BEGIN:VCALENDAR\nEND:VCALENDAR'
+  const ics = (t: ReturnType<typeof setup>, f: typeof fetch, headers: Record<string, string> = {}) =>
+    t.call('/api/ics', post({ url }, { 'CF-Connecting-IP': '1.2.3.4', ...headers }), { fetch: f })
+  const reasonOf = async (f: typeof fetch) => {
+    const r = await ics(setup(), f)
+    return { status: r.status, body: (await r.json()) as { error: string; reason: string } }
+  }
+
+  it('sends the User-Agent on every hop of a redirect', async () => {
+    const seen: Array<string | null> = []
+    const f = (async (u: string, init: RequestInit) => {
+      seen.push(new Headers(init.headers).get('User-Agent'))
+      if (u === url) return new Response(null, { status: 302, headers: { location: 'https://cdn.example.edu/a.ics' } })
+      if (u === 'https://cdn.example.edu/a.ics') return new Response(null, { status: 301, headers: { location: '/b.ics' } })
+      return new Response(okText)
+    }) as unknown as typeof fetch
+    const r = await fetchCalendar(new URL(url), f)
+    expect(r.ok).toBe(true)
+    expect(seen).toEqual([USER_AGENT, USER_AGENT, USER_AGENT])
+    expect(USER_AGENT).toBe('Unstuck-Calendar/1.0')
+  })
+  it('still refuses a redirect to a private address', async () => {
+    const f = (async () => new Response(null, { status: 302, headers: { location: 'https://10.0.0.1/x' } })) as unknown as typeof fetch
+    expect(await fetchCalendar(new URL(url), f)).toMatchObject({ ok: false, status: 502, reason: 'badredirect' })
+  })
+  it('answers each failure reason with the right status', async () => {
+    expect(await reasonOf(async () => new Response('', { status: 403 }))).toMatchObject({ status: 502, body: { reason: 'refused' } })
+    expect(await reasonOf(async () => new Response('', { status: 401 }))).toMatchObject({ status: 502, body: { reason: 'refused' } })
+    expect(await reasonOf(async () => new Response('', { status: 404 }))).toMatchObject({ status: 502, body: { reason: 'notfound' } })
+    expect(await reasonOf(async () => new Response('', { status: 410 }))).toMatchObject({ status: 502, body: { reason: 'notfound' } })
+    expect(await reasonOf(async () => new Response('', { status: 500 }))).toMatchObject({ status: 502, body: { reason: 'upstream' } })
+    expect(await reasonOf(async () => new Response('', { status: 503 }))).toMatchObject({ status: 502, body: { reason: 'upstream' } })
+    expect(await reasonOf(async () => { throw new Error('net') })).toMatchObject({ status: 502, body: { reason: 'upstream' } })
+    expect(await reasonOf(async () => new Response('', { status: 400 }))).toMatchObject({ status: 502, body: { reason: 'badrequest' } })
+    expect(await reasonOf(async () => new Response('', { status: 429 }))).toMatchObject({ status: 502, body: { reason: 'badrequest' } })
+    expect(await reasonOf(async () => new Response(null, { status: 302 }))).toMatchObject({ status: 502, body: { reason: 'badredirect' } })
+    expect(await reasonOf(async () => new Response(null, { status: 302, headers: { location: 'https://10.0.0.1/x' } }))).toMatchObject({ status: 502, body: { reason: 'badredirect' } })
+    expect(await reasonOf(async () => new Response(null, { status: 302, headers: { location: url } }))).toMatchObject({ status: 502, body: { reason: 'badredirect' } }) // too many redirects
+    expect(await reasonOf(async () => new Response('<html>'))).toMatchObject({ status: 422, body: { reason: 'notcalendar' } })
+    expect(await reasonOf(async () => new Response('x'.repeat(5 * 1024 * 1024 + 1)))).toMatchObject({ status: 413, body: { reason: 'toolarge' } })
+  })
+  it('accepts a feed just under 5 MB', async () => {
+    const r = await ics(setup(), async () => new Response('BEGIN:VCALENDAR' + 'x'.repeat(4 * 1024 * 1024)))
+    expect(r.status).toBe(200)
+  })
+  it('times out after 25 seconds with reason timeout', async () => {
+    expect(TIMEOUT_MS).toBe(25_000)
+    vi.useFakeTimers()
+    try {
+      const f = ((_u: string, init: RequestInit) =>
+        new Promise((_res, rej) => init.signal?.addEventListener('abort', () => rej(new Error('aborted'))))) as unknown as typeof fetch
+      const p = fetchCalendar(new URL(url), f)
+      await vi.advanceTimersByTimeAsync(24_999)
+      let settled = false
+      void p.then(() => (settled = true))
+      await Promise.resolve()
+      expect(settled).toBe(false)
+      await vi.advanceTimersByTimeAsync(2)
+      expect(await p).toMatchObject({ ok: false, status: 502, reason: 'timeout' })
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+  it('a failed fetch leaves the daily count unchanged', async () => {
+    const t = setup()
+    const bad = (async () => new Response('', { status: 403 })) as unknown as typeof fetch
+    const good = (async () => new Response(okText)) as unknown as typeof fetch
+    for (let i = 0; i < 5; i++) expect((await ics(t, bad)).status).toBe(502)
+    for (let i = 0; i < 3; i++) expect((await ics(t, good)).status).toBe(200)
+    expect((await ics(t, good)).status).toBe(429)
+  })
+  const supporter = async (t: ReturnType<typeof setup>, sub: string) => {
+    const email = `${sub}@x.com`
+    const sess = await createSessionFor(t.env, t.store, t.full, { sub, email })
+    await t.call('/api/kofi', kofiBody({ email, kofi_transaction_id: `tx-${sub}` }))
+    return { Authorization: `Bearer ${sess.token}` }
+  }
+  const countOf = async (t: ReturnType<typeof setup>, key: string) => t.store.getCount(key, dayOf(t.clock.now))
+  const ipKey = async (t: ReturnType<typeof setup>, prefix: string, ip = '1.2.3.4') => `${prefix}${await hashIp(t.env.SESSION_SECRET ?? '', ip)}`
+
+  it('not signed in: failed tries stop at 40 a day per network with a failed-scope 429, and reset next day', async () => {
+    const t = setup()
+    const bad = (async () => new Response('', { status: 404 })) as unknown as typeof fetch
+    const dev = (n: number) => ({ 'X-Unstuck-Device': `device-${n}-abcd` })
+    for (let i = 0; i < 40; i++) expect((await ics(t, bad, dev(i))).status).toBe(502)
+    const r = await ics(t, bad, dev(99))
+    expect(r.status).toBe(429)
+    expect(await r.json()).toEqual({ error: 'limit', scope: 'failed' })
+    expect((await ics(t, bad, { 'CF-Connecting-IP': '8.8.8.8' })).status).toBe(502) // other network
+    t.clock.now += 86400_000
+    expect((await ics(t, bad)).status).toBe(502)
+  })
+  it('signed in: failed tries stop at 20 a day per account and never touch the network key', async () => {
+    const t = setup()
+    const auth = await supporter(t, 'acct1')
+    const bad = (async () => new Response('', { status: 404 })) as unknown as typeof fetch
+    for (let i = 0; i < 20; i++) expect((await ics(t, bad, auth)).status).toBe(502)
+    const r = await ics(t, bad, auth)
+    expect(r.status).toBe(429)
+    expect(await r.json()).toEqual({ error: 'limit', scope: 'failed' })
+    expect(await countOf(t, await ipKey(t, 'f:'))).toBe(0)
+    for (let i = 0; i < 40; i++) expect((await ics(t, bad)).status).toBe(502)
+    expect((await ics(t, bad)).status).toBe(429)
+  })
+  it('a success gives the failed-tries slot back', async () => {
+    const t = setup()
+    const good = (async () => new Response(okText)) as unknown as typeof fetch
+    expect((await ics(t, good)).status).toBe(200)
+    expect(await countOf(t, await ipKey(t, 'f:'))).toBe(0)
+  })
+  it('30 concurrent failing requests make at most 20 upstream fetches (account ceiling)', async () => {
+    const t = setup()
+    const auth = await supporter(t, 'acct2')
+    let release: () => void = () => {}
+    const gate = new Promise<void>((r) => (release = r))
+    let calls = 0
+    const held = (async () => {
+      calls++
+      await gate
+      return new Response('', { status: 403 })
+    }) as unknown as typeof fetch
+    const all = Array.from({ length: 30 }, () => ics(t, held, auth))
+    await vi.waitFor(() => expect(calls).toBe(20))
+    await new Promise((r) => setTimeout(r, 20))
+    expect(calls).toBe(20)
+    release()
+    const rs = await Promise.all(all)
+    expect(calls).toBeLessThanOrEqual(20)
+    expect(rs.filter((r) => r.status === 429)).toHaveLength(10)
+    expect(rs.filter((r) => r.status === 502)).toHaveLength(20)
+  })
+  it('a failure only gives back what it took: a request turned away in between does not lock the user out', async () => {
+    const t = setup()
+    const good = (async () => new Response(okText)) as unknown as typeof fetch
+    for (let i = 0; i < 2; i++) expect((await ics(t, good)).status).toBe(200)
+    let release: () => void = () => {}
+    const gate = new Promise<void>((r) => (release = r))
+    let started = false
+    const held = (async () => {
+      started = true
+      await gate
+      return new Response('', { status: 403 })
+    }) as unknown as typeof fetch
+    const a = ics(t, held)
+    await vi.waitFor(() => expect(started).toBe(true))
+    expect((await ics(t, good)).status).toBe(429)
+    release()
+    expect((await a).status).toBe(502)
+    expect((await ics(t, good)).status).toBe(200)
+    expect((await ics(t, good)).status).toBe(429)
+  })
+  it('a 429 leaves every count unchanged', async () => {
+    const t = setup()
+    const good = (async () => new Response(okText)) as unknown as typeof fetch
+    const dev = { 'X-Unstuck-Device': 'device-aaaa' }
+    for (let i = 0; i < 3; i++) await ics(t, good, dev)
+    const keys = [await ipKey(t, 'f:'), await ipKey(t, 'i:'), `d:${await hashIp(t.env.SESSION_SECRET ?? '', '1.2.3.4|device-aaaa')}`]
+    const before = await Promise.all(keys.map((k) => countOf(t, k)))
+    expect((await ics(t, good, dev)).status).toBe(429)
+    expect(await Promise.all(keys.map((k) => countOf(t, k)))).toEqual(before)
+    for (let i = 0; i < 60; i++) await ics(t, good, { 'X-Unstuck-Device': `dev-${i}-xxxxx` })
+    const mid = await Promise.all(keys.map((k) => countOf(t, k)))
+    expect((await ics(t, good, { 'X-Unstuck-Device': 'device-zzzz' })).status).toBe(429)
+    expect(await Promise.all(keys.map((k) => countOf(t, k)))).toEqual(mid)
+    const t2 = setup()
+    const bad = (async () => new Response('', { status: 404 })) as unknown as typeof fetch
+    for (let i = 0; i < 40; i++) await ics(t2, bad)
+    expect((await ics(t2, bad)).status).toBe(429)
+    expect(await countOf(t2, await ipKey(t2, 'f:'))).toBe(40)
+    expect(await countOf(t2, await ipKey(t2, 'i:'))).toBe(0)
+  })
+  it('a timeout while the body is being read ends with reason timeout', async () => {
+    vi.useFakeTimers()
+    try {
+      const f = (async () => new Response(new ReadableStream({ start() {} }), { status: 200 })) as unknown as typeof fetch
+      const p = fetchCalendar(new URL(url), f)
+      await vi.advanceTimersByTimeAsync(TIMEOUT_MS - 1)
+      let settled = false
+      void p.then(() => (settled = true))
+      await Promise.resolve()
+      expect(settled).toBe(false)
+      await vi.advanceTimersByTimeAsync(2)
+      expect(await p).toMatchObject({ ok: false, status: 502, reason: 'timeout' })
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+})
+
+describe('owner account', () => {
+  const owners = { OWNER_EMAILS: '  Boss@Example.com , other@x.org ' }
+  it('an owner email (any case, spaces around commas) is a supporter with no donation', async () => {
+    const t = setup(owners)
+    const s = await createSessionFor(t.env, t.store, t.full, { sub: 'o1', email: 'BOSS@example.COM' })
+    expect(s.supporterUntil).toBe('2099-12-31')
+    expect(s.owner).toBe(true)
+    const m = await (await t.call('/api/me', { headers: { Authorization: `Bearer ${s.token}` } })).json()
+    expect(m).toMatchObject({ supporterUntil: '2099-12-31', owner: true })
+    const s2 = await createSessionFor(t.env, t.store, t.full, { sub: 'o2', email: 'other@x.org' })
+    expect(s2.owner).toBe(true)
+  })
+  it('an owner gets the supporter limit of 100 on /api/ics', async () => {
+    const t = setup(owners)
+    const s = await createSessionFor(t.env, t.store, t.full, { sub: 'o1', email: 'boss@example.com' })
+    const f = (async () => new Response('BEGIN:VCALENDAR')) as unknown as typeof fetch
+    const go = () => t.call('/api/ics', post({ url: 'https://canvas.example.edu/f.ics' }, { Authorization: `Bearer ${s.token}`, 'CF-Connecting-IP': '1.2.3.4' }), { fetch: f })
+    for (let i = 0; i < 100; i++) expect((await go()).status).toBe(200)
+    const r = await go()
+    expect(r.status).toBe(429)
+    expect(await r.json()).toMatchObject({ limit: 100, scope: 'account' })
+  })
+  it('a non-owner is unchanged, and an empty or missing list makes nobody an owner', async () => {
+    for (const env of [owners, { OWNER_EMAILS: '' }, {}]) {
+      const t = setup(env)
+      const s = await createSessionFor(t.env, t.store, t.full, { sub: 'u1', email: 'kid@x.com' })
+      expect(s.supporterUntil).toBeNull()
+      expect(s).not.toHaveProperty('owner')
+      const m = await (await t.call('/api/me', { headers: { Authorization: `Bearer ${s.token}` } })).json()
+      expect(m).toEqual({ email: 'kid@x.com', supporterUntil: null, code: s.code })
+    }
   })
 })

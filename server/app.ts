@@ -2,7 +2,7 @@ import { withCors } from './cors.ts'
 import { fetchCalendar, validate } from './ics.ts'
 import { fetchGoogleKeys, verifyGoogleIdToken } from './google.ts'
 import { creditDonation, parseKofi } from './kofi.ts'
-import { FREE_LIMIT, NETWORK_LIMIT, SUPPORTER_LIMIT, addDays, bump, cleanDeviceId, dayOf, hashIp, normaliseIp, purgeOld } from './ratelimit.ts'
+import { FAILED_LIMIT_ACCOUNT, FAILED_LIMIT_NETWORK, FREE_LIMIT, NETWORK_LIMIT, SUPPORTER_LIMIT, addDays, bump, cleanDeviceId, dayOf, hashIp, normaliseIp, purgeOld, unbump } from './ratelimit.ts'
 import { safeEqualStrings, signToken, verifyToken } from './token.ts'
 import type { Account, Deps, Env, SessionInfo, Store } from './types.ts'
 
@@ -30,7 +30,16 @@ function makeCode(deps: Deps): string {
   return `UNSTUCK-${out}`
 }
 
-async function supporterUntil(store: Store, email: string): Promise<string | null> {
+const OWNER_UNTIL = '2099-12-31'
+
+/** True when this email is listed in OWNER_EMAILS (comma-separated, any case, spaces allowed). */
+export function isOwner(env: Env, email: string): boolean {
+  const e = email.trim().toLowerCase()
+  return e !== '' && (env.OWNER_EMAILS ?? '').split(',').some((x) => x.trim().toLowerCase() === e)
+}
+
+async function supporterUntil(store: Store, email: string, env: Env): Promise<string | null> {
+  if (isOwner(env, email)) return OWNER_UNTIL
   const last = await store.lastDonation(email)
   return last ? addDays(last, 365) : null
 }
@@ -58,8 +67,9 @@ export async function createSessionFor(
   return {
     token: await signToken(env.SESSION_SECRET ?? '', account.sub, deps.now()),
     email: account.email,
-    supporterUntil: await supporterUntil(store, account.email),
+    supporterUntil: await supporterUntil(store, account.email, env),
     code: account.code,
+    ...(isOwner(env, account.email) ? { owner: true as const } : {}),
   }
 }
 
@@ -92,28 +102,61 @@ async function route(request: Request, env: Env, store: Store | null, deps: Deps
     if (!target) return fail(400, 'Bad calendar link.')
 
     // Daily limit (UTC day). Skipped only when there is nowhere to count. Each check is one atomic increment.
+    // Every slot is taken before the fetch; a request that is turned away gives back everything it took, so a 429 leaves no trace.
+    const taken: string[] = []
+    const checkKeys: string[] = []
+    let failedKey: string | null = null
+    const now = deps.now()
+    const giveBack = async (keys: string[]) => {
+      if (store) for (const k of keys) await unbump(store, k, now)
+    }
     if (store && env.SESSION_SECRET) {
-      const now = deps.now()
       const account = await authed(request, env, store, deps)
+      const ip = normaliseIp(request.headers.get('CF-Connecting-IP') ?? 'unknown')
+      // Failed tries have their own ceiling: per account when signed in (20), per network otherwise (40).
+      // The slot is reserved before fetching, so concurrent failing requests cannot beat the ceiling.
+      failedKey = account ? `f:a:${account.sub}` : `f:${await hashIp(env.SESSION_SECRET, ip)}`
+      if ((await bump(store, failedKey, now)) > (account ? FAILED_LIMIT_ACCOUNT : FAILED_LIMIT_NETWORK)) {
+        await unbump(store, failedKey, now)
+        return json(429, { error: 'limit', scope: 'failed' })
+      }
+      taken.push(failedKey)
       const checks: Array<[string, number, 'device' | 'network' | 'account']> = []
-      if (account && isActive(await supporterUntil(store, account.email), now)) {
+      if (account && isActive(await supporterUntil(store, account.email, env), now)) {
         checks.push([`a:${account.sub}`, SUPPORTER_LIMIT, 'account'])
       } else {
-        const ip = normaliseIp(request.headers.get('CF-Connecting-IP') ?? 'unknown')
         const device = cleanDeviceId(request.headers.get('X-Unstuck-Device'))
         // With a device id: 3 a day per device, plus a higher ceiling for the whole network. Without: 3 a day per network.
         if (device) checks.push([`d:${await hashIp(env.SESSION_SECRET, ip + '|' + device)}`, FREE_LIMIT, 'device'])
         checks.push([`i:${await hashIp(env.SESSION_SECRET, ip)}`, device ? NETWORK_LIMIT : FREE_LIMIT, 'network'])
       }
       for (const [key, limit, scope] of checks) {
-        // Free users are always told the free limit (3), even when the shared network ceiling is what stopped them.
-        if ((await bump(store, key, now)) > limit) return json(429, { error: 'limit', limit: scope === 'account' ? limit : FREE_LIMIT, scope })
+        const over = (await bump(store, key, now)) > limit
+        taken.push(key)
+        checkKeys.push(key)
+        if (over) {
+          await giveBack(taken)
+          // Free users are always told the free limit (3), even when the shared network ceiling is what stopped them.
+          return json(429, { error: 'limit', limit: scope === 'account' ? limit : FREE_LIMIT, scope })
+        }
       }
       await purgeOld(store, now)
     }
 
-    const r = await fetchCalendar(target, deps.fetch)
-    if (!r.ok) return fail(r.status, r.error)
+    let r: Awaited<ReturnType<typeof fetchCalendar>>
+    try {
+      r = await fetchCalendar(target, deps.fetch)
+    } catch (e) {
+      await giveBack(checkKeys)
+      throw e
+    }
+    if (!r.ok) {
+      // A failed fetch gives its checks back; the failed-tries slot stays used.
+      await giveBack(checkKeys)
+      return json(r.status, { error: r.error, reason: r.reason })
+    }
+    // A success gives the failed-tries slot back.
+    if (failedKey) await giveBack([failedKey])
     return new Response(r.text, {
       status: 200,
       headers: { 'Content-Type': 'text/calendar; charset=utf-8', 'X-Content-Type-Options': 'nosniff' },
@@ -148,7 +191,7 @@ async function route(request: Request, env: Env, store: Store | null, deps: Deps
       await st.deleteAccount(account.sub)
       return new Response(null, { status: 204 })
     }
-    return json(200, { email: account.email, supporterUntil: await supporterUntil(st, account.email), code: account.code })
+    return json(200, { email: account.email, supporterUntil: await supporterUntil(st, account.email, env), code: account.code, ...(isOwner(env, account.email) ? { owner: true } : {}) })
   }
 
   if (path === '/api/kofi') {

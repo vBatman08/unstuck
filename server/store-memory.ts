@@ -46,6 +46,10 @@ export function createMemoryStore(): Store {
       counters.set(ck(key, day), n)
       return n
     },
+    async decrementCount(key, day) {
+      const n = counters.get(ck(key, day)) ?? 0
+      if (n > 0) counters.set(ck(key, day), n - 1)
+    },
     async purgeCountersBefore(day) {
       for (const k of [...counters.keys()]) if (k.slice(0, k.indexOf('|')) < day) counters.delete(k)
     },

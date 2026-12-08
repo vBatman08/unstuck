@@ -8,6 +8,9 @@ import { HomeworkGroupRow, ItemRow } from '../../features/items/ItemRow'
 import { pieceMeta, pieceName, pieceRowTitle } from '../../features/items/pieces'
 import type { Piece } from '../../features/items/pieces'
 import { usePieceActions } from '../../features/items/usePieceActions'
+import { clearFocusSession, sessionLine, useFocusSession } from '../../features/today/focusSession'
+import { resolveSessionPiece } from '../../features/today/sessionTarget'
+import { dateOf } from '../../engine/time'
 import { useMessages, useNow, useSchedule, useStore } from '../../store'
 import { applyTheme, Button, CheckCircle, setCheckBurstEnabled, ToastHost, useEffectiveTheme } from '../../ui'
 
@@ -36,8 +39,12 @@ export function Popup() {
   const actions = usePieceActions()
   const theme = useEffectiveTheme()
   const waiting = useWaiting().length
+  const { session, nowMs } = useFocusSession()
 
   useEffect(() => applyTheme(theme), [theme])
+
+  const today = dateOf(now)
+  const inPlan = useMemo(() => (session ? resolveSessionPiece(state, schedule, session, today) !== undefined : false), [session, state, schedule, today])
 
   const model = useMemo(() => buildPopupModel(state, schedule, messages, now), [state, schedule, messages, now])
 
@@ -59,6 +66,14 @@ export function Popup() {
   return (
     <div className="px-popup">
       <div className="px-scroll">
+        {session ? (
+          <section className="px-focus" aria-label="Focus timer">
+            <p className="px-focus-text">{sessionLine(session, nowMs)}</p>
+            <Button variant="secondary" size="tiny" onClick={inPlan ? openPlan : clearFocusSession}>
+              {inPlan ? 'Open' : 'Stop timer'}
+            </Button>
+          </section>
+        ) : null}
         {model.kind === 'setup' ? (
           <section className="px-setup" aria-label="Unstuck">
             <p className="px-text">{model.message}</p>

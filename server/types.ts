@@ -21,6 +21,8 @@ export interface Env {
   KOFI_VERIFICATION_TOKEN?: string
   /** Comma-separated origins allowed to call the API cross-origin. */
   ALLOWED_ORIGINS?: string
+  /** Comma-separated emails (any case) of owner accounts: supporters with no end. Set only in Cloudflare. */
+  OWNER_EMAILS?: string
   DB?: D1Database
 }
 
@@ -47,6 +49,8 @@ export interface Store {
   getCount(key: string, day: string): Promise<number>
   /** Atomically adds one and returns the new count for this key and day. */
   incrementAndGet(key: string, day: string): Promise<number>
+  /** Gives one back (never below zero). */
+  decrementCount(key: string, day: string): Promise<void>
   /** Deletes counter rows for days before `day`. */
   purgeCountersBefore(day: string): Promise<void>
 }
@@ -69,4 +73,5 @@ export interface SessionInfo {
   email: string
   supporterUntil: string | null
   code: string
+  owner?: true
 }

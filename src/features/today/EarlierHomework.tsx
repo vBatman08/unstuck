@@ -6,6 +6,7 @@ import { navigate } from '../../lib/router'
 import { useStore } from '../../store'
 import { Button, Disclosure, useToast } from '../../ui'
 import { ItemRow } from '../items/ItemRow'
+import { endTimerForHomework } from './sessionTarget'
 
 export function EarlierHomework({ items, forceOpen }: { items: UncheckedHomework[]; forceOpen: boolean }) {
   const act = useStore((s) => s.act)
@@ -47,6 +48,7 @@ export function EarlierHomework({ items, forceOpen }: { items: UncheckedHomework
                       variant="secondary"
                       aria-label={`Done: ${course?.name ?? ''} homework from ${fmtDate(h.date)}`}
                       onClick={() => {
+                        endTimerForHomework(h.courseId, h.date)
                         act.completeHomework({ courseId: h.courseId, date: h.date, minutes: h.minutes })
                         toast.show(`Checked off ${course?.name ?? 'homework'} from ${fmtDate(h.date)}.`, { action: { label: 'Undo', onClick: undo } })
                       }}

@@ -3,7 +3,7 @@ import { IS_EXTENSION } from '../../ext/env'
 import { notificationSupport, requestReminderPermission } from '../../lib/notify'
 import type { NotificationSupport } from '../../lib/notify'
 import { useStore } from '../../store'
-import { Button, Stack, Text, Toggle } from '../../ui'
+import { Button, Stack, Text, TimeInput, Toggle } from '../../ui'
 
 function permissionNote(s: NotificationSupport): string {
   switch (s) {
@@ -24,6 +24,7 @@ function permissionNote(s: NotificationSupport): string {
 export function RemindersCard() {
   const reminders = useStore((s) => s.state.settings.reminders)
   const act = useStore((s) => s.act)
+  const recapTime = useStore((s) => s.state.settings.recapTime) ?? '20:30'
   const [support, setSupport] = useState<NotificationSupport>(() => notificationSupport())
   const askIfNeeded = (turnedOn: boolean) => {
     if (IS_EXTENSION && turnedOn && support === 'default') void requestReminderPermission().then(setSupport)
@@ -32,6 +33,10 @@ export function RemindersCard() {
     <Stack gap={3}>
         <Toggle label="When a study block starts" checked={reminders.blockStart} onChange={(blockStart) => { act.updateSettings({ reminders: { blockStart } }); askIfNeeded(blockStart) }} />
         <Toggle label="When I'm falling behind" checked={reminders.fallingBehind} onChange={(fallingBehind) => { act.updateSettings({ reminders: { fallingBehind } }); askIfNeeded(fallingBehind) }} />
+        <Toggle label="End-of-day recap" checked={reminders.recap !== false} onChange={(recap) => { act.updateSettings({ reminders: { recap } }); askIfNeeded(recap) }} />
+        {reminders.recap !== false ? (
+          <TimeInput label="Recap time" value={recapTime} onChange={(v) => { if (/^\d{2}:\d{2}$/.test(v)) act.updateSettings({ recapTime: v }) }} />
+        ) : null}
         <Text variant="small">{permissionNote(support)}</Text>
         {support === 'default' ? (
           <div>

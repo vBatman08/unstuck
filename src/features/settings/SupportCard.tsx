@@ -245,7 +245,7 @@ export function SupportCard() {
         <div>
           <Badge>Supporter</Badge>
         </div>
-        <Text>Supporter until {fmtLongDate(account.supporterUntil)}. Thank you.</Text>
+        <Text>{account.owner ? 'Owner account. Every supporter feature is on.' : `Supporter until ${fmtLongDate(account.supporterUntil)}. Thank you.`}</Text>
         <Text variant="small" muted>
           {IS_EXTENSION
             ? `You get Canvas synced for you when a new tab opens and every hour while Unstuck is open, the extra themes and the check-off sound. Signed in as ${account.email}.`

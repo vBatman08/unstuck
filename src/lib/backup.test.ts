@@ -120,3 +120,28 @@ describe('backup', () => {
     expect(f.ok && 'noPrep' in f.state.tasks[0]).toBe(false)
   })
 })
+
+describe('Revision 8 settings on load', () => {
+  const load = (settings: Record<string, unknown>) => {
+    const r = parseBackup(exportBackup({ ...sample(), settings: { ...sample().settings, ...settings } as AppState['settings'] }, '2026-12-02T10:00'))
+    if (!r.ok) throw new Error(r.error)
+    return r.state.settings
+  }
+  it('keeps well-formed values', () => {
+    const s = load({ freePeriod: { off: true, time: '10:30', answered: '2026-12-02' }, focusRhythm: '45-10', recapTime: '19:00', reminders: { blockStart: true, fallingBehind: false, recap: false } })
+    expect(s.freePeriod).toEqual({ off: true, time: '10:30', answered: '2026-12-02' })
+    expect(s.focusRhythm).toBe('45-10')
+    expect(s.recapTime).toBe('19:00')
+    expect(s.reminders.recap).toBe(false)
+  })
+  it('drops anything else', () => {
+    const s = load({ freePeriod: { off: 'yes', time: '10am', answered: 'today', extra: 1 }, focusRhythm: '90-5', recapTime: '8:30pm', reminders: { blockStart: true, fallingBehind: true, recap: 'no' } })
+    expect(s.freePeriod).toBeUndefined()
+    expect(s.focusRhythm).toBeUndefined()
+    expect(s.recapTime).toBeUndefined()
+    expect('recap' in s.reminders).toBe(false)
+  })
+  it('keeps the good fields of a half-good freePeriod', () => {
+    expect(load({ freePeriod: { off: true, time: 'bad' } }).freePeriod).toEqual({ off: true })
+  })
+})

@@ -72,6 +72,9 @@ export function createD1Store(db: D1Database): Store {
       ).first<{ n: number }>()
       return r?.n ?? 1
     },
+    async decrementCount(key, day) {
+      await (await q('UPDATE counters SET n = MAX(n - 1, 0) WHERE key = ? AND day = ?', key, day)).run()
+    },
     async purgeCountersBefore(day) {
       await (await q('DELETE FROM counters WHERE day < ?', day)).run()
     },

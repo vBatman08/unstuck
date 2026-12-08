@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Unstuck",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "A calm schedule planner for students: today's plan on every new tab.",
   "icons": {
     "16": "icon-16.png",
@@ -16,7 +16,8 @@
   "chrome_url_overrides": {
     "newtab": "newtab.html"
   },
-  "permissions": ["storage"],
+  "permissions": ["storage", "alarms"],
+  "background": { "service_worker": "background.js" },
   "optional_permissions": ["notifications"],
   "optional_host_permissions": ["https://*/*"]
 }

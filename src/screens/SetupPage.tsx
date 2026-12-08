@@ -96,7 +96,7 @@ export default function SetupPage() {
           <Text variant="small" muted>
             The hours you can usually study, Monday first. You can change any single day later.
           </Text>
-          <WeeklyBlocksEditor />
+          <WeeklyBlocksEditor showFreePeriodSwitch />
         </div>
       ),
     },
@@ -111,7 +111,7 @@ export default function SetupPage() {
     { id: 'reminders', title: 'Reminders', state: remindersOn ? 'on' : 'off', body: <RemindersCard /> },
     { id: 'duerule', title: 'Due-date rule', state: dueRuleSummary(settings.earlyDueRule), body: <DueRuleCard /> },
     { id: 'look', title: 'Look', state: themeName, body: <LookCard /> },
-    { id: 'support', title: 'Support this', state: supportSummary(account?.supporterUntil ?? null, account !== null, supporterNow), body: <SupportCard /> },
+    { id: 'support', title: 'Support this', state: supportSummary(account?.supporterUntil ?? null, account !== null, supporterNow, account?.owner === true), body: <SupportCard /> },
     {
       id: 'about',
       title: 'About and privacy',

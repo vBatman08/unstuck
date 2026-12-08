@@ -26,3 +26,12 @@ body { width: 380px; min-width: 380px; }
 .px-link svg { flex: none; width: 16px; height: 16px; }
 .px-clamp { overflow: hidden; display: -webkit-box; -webkit-line-clamp: 1; line-clamp: 1; -webkit-box-orient: vertical; }
 .px-done { margin-top: var(--space-4); }
+
+.px-focus {
+  display: flex; align-items: center; justify-content: space-between; gap: var(--space-3);
+  margin-bottom: var(--space-3); padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border); border-radius: var(--radius-md, 8px); background: var(--surface);
+  font-size: var(--fs-sm);
+}
+.px-focus-text { margin: 0; min-width: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.px-focus .u-btn { flex: none; }

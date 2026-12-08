@@ -34,6 +34,13 @@ describe('parsing', () => {
     expect(parseStoredSession(JSON.stringify({ ...acct, supporterUntil: 'soon' }))).toBeNull()
     expect(parseStoredSession(JSON.stringify({ email: 'x' }))).toBeNull()
   })
+  it('keeps owner only when it is true; older saved accounts without it still load', () => {
+    expect(parseStoredSession(JSON.stringify({ ...acct, owner: true }))).toEqual({ ...acct, owner: true })
+    expect(parseStoredSession(JSON.stringify({ ...acct, owner: false }))).toEqual(acct)
+    expect(parseStoredSession(JSON.stringify({ ...acct, owner: 'yes' }))).toEqual(acct)
+    expect(parseAccount({ ...acct, owner: true })?.owner).toBe(true)
+    expect(parseAccount(acct)).not.toHaveProperty('owner')
+  })
   it('takes the token from the saved session when the server omits it', () => {
     expect(parseAccount({ email: 'a@b.co', supporterUntil: null, code: 'C' }, 'old')).toEqual({ token: 'old', email: 'a@b.co', supporterUntil: null, code: 'C' })
     expect(parseAccount({ email: 'a@b.co', supporterUntil: null, code: 'C' })).toBeNull()

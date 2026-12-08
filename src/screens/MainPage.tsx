@@ -7,6 +7,8 @@ import { TasksView } from '../features/tasks/TasksView'
 import { CanvasBanner } from '../features/sync/CanvasBanner'
 import { WaitingBanner } from '../features/sync/WaitingBanner'
 import { useCanvasAutoCheck } from '../features/sync/useCanvasAutoCheck'
+import { FreePeriodCard } from '../features/freeperiod/FreePeriodCard'
+import { RecapHost } from '../features/recap/RecapHost'
 import { Tabs } from '../ui'
 
 const ITEMS = [
@@ -20,6 +22,7 @@ function MainPage() {
   useCanvasAutoCheck()
   return (
     <>
+      <FreePeriodCard />
       <AppHeader />
       <div className="hdr-views">
         <Tabs ariaLabel="Views" current={view} items={ITEMS} />
@@ -27,6 +30,7 @@ function MainPage() {
       <CanvasBanner />
       <WaitingBanner />
       {view === 'tasks' ? <TasksView /> : view === 'history' ? <HistoryView /> : <ScheduleView />}
+      <RecapHost />
     </>
   )
 }

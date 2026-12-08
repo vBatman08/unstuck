@@ -98,3 +98,28 @@ describe('titlesToTidy', () => {
     ])
   })
 })
+
+describe('tidyCandidates: nested class brackets', () => {
+  const cand = (title: string, courseName?: string): ImportCandidate => ({
+    uid: 'u',
+    title,
+    due: '2026-12-10T23:59',
+    originalDue: '2026-12-10T23:59',
+    kind: 'homework',
+    estMin: 30,
+    include: true,
+    ...(courseName ? { courseName } : {}),
+  })
+  it('moves a balanced trailing group with brackets inside into the class', () => {
+    const [c] = tidyCandidates([cand('Essay [AP Lit [H] - 3]')], [])
+    expect(c.title).toBe('Essay')
+    expect(c.courseName).toBe('AP Lit [H] - 3')
+  })
+  it('leaves brackets that are not at the end, and a title that is only a group', () => {
+    expect(tidyCandidates([cand('Read [pp. 3-4] of ch 2')], [])[0]).toEqual(cand('Read [pp. 3-4] of ch 2'))
+    expect(tidyCandidates([cand('[AP Lit [H]]')], [])[0]).toEqual(cand('[AP Lit [H]]'))
+  })
+  it('does nothing when the class is already known', () => {
+    expect(tidyCandidates([cand('Essay [x [y]]', 'Bio')], [])[0].courseName).toBe('Bio')
+  })
+})

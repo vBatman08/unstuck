@@ -85,14 +85,35 @@ function allClassNames(courses: readonly Course[]): string[] {
   return courses.flatMap((c) => [c.name, ...(c.importNames ?? [])])
 }
 
+/**
+ * A text that ends in a balanced `[...]` group (nested brackets allowed): the text before it and the group's inside, both trimmed.
+ * null when it does not end in one, or when either part would be empty.
+ */
+export function trailingBracketGroup(text: string): { before: string; inside: string } | null {
+  const s = text.trim()
+  if (!s.endsWith(']')) return null
+  const open = openerOfTrailingGroup(s)
+  if (open < 0) return null
+  const before = s.slice(0, open).trim()
+  const inside = s.slice(open + 1, -1).trim()
+  return before && inside ? { before, inside } : null
+}
+
 /** Tidies each candidate's title; a removed class name becomes its courseName when it had none. */
 export function tidyCandidates(candidates: ImportCandidate[], courses: readonly Course[]): ImportCandidate[] {
   const all = allClassNames(courses)
   return candidates.map((c) => {
     const r = tidyTitle(c.title, c.courseName ? [c.courseName, ...all] : all)
-    if (r.title === c.title) return c
-    const out: ImportCandidate = { ...c, title: r.title }
-    if (!c.courseName && r.className) out.courseName = r.className
+    let out = c
+    if (r.title !== c.title) {
+      out = { ...c, title: r.title }
+      if (!c.courseName && r.className) out.courseName = r.className
+    }
+    // The engine only finds a class group without brackets inside: take a nested one here.
+    if (!out.courseName) {
+      const g = trailingBracketGroup(out.title)
+      if (g) out = { ...out, title: g.before, courseName: g.inside }
+    }
     return out
   })
 }

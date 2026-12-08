@@ -141,7 +141,7 @@ export interface CalendarFeed {
 }
 
 export interface Settings {
-  reminders: { blockStart: boolean; fallingBehind: boolean }
+  reminders: { blockStart: boolean; fallingBehind: boolean; /** End-of-day recap notification. Undefined = on. */ recap?: boolean }
   earlyDueRule: EarlyDueRule
   theme: string
   /** Cached copy of the signed-in account's supporter status (SPEC Revision 4). Written by the app, never by a switch. */
@@ -152,6 +152,12 @@ export interface Settings {
   onboarded: boolean
   /** The Christmas theme (December 2026) was turned off in Look. */
   christmasOff?: boolean
+  /** Daily "work during your free period?" question (SPEC Revision 8). */
+  freePeriod?: { off?: boolean; time?: ClockTime; answered?: ISODate }
+  /** Last focus-timer rhythm chosen. Undefined = '25-5'. */
+  focusRhythm?: '25-5' | '45-10' | 'none'
+  /** When the end-of-day recap notification is sent. Undefined = '20:30'. */
+  recapTime?: ClockTime
 }
 
 export interface AppState {
@@ -291,10 +297,12 @@ export interface CoachMessage {
 
 export interface Reminder {
   at: ISODateTime
-  kind: 'blockStart' | 'fallingBehind'
+  kind: 'blockStart' | 'fallingBehind' | 'recap' | 'focus'
   title: string
   body: string
   tag: string
+  /** Hash route to open when the notification is clicked (extension), e.g. '#/today?recap=1'. */
+  url?: string
 }
 
 // ---------- Import ----------

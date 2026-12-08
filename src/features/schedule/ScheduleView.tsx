@@ -12,6 +12,7 @@ import { CoachMessages } from '../coach/CoachMessages'
 import { pieceFromChunk } from '../items/pieces'
 import type { Piece } from '../items/pieces'
 import { HomeNudges } from '../nudges/HomeNudges'
+import { FocusBarHost } from '../today/FocusBarHost'
 import { FocusView } from '../today/FocusView'
 import { ComingUp } from './ComingUp'
 import { TodayCard } from './TodayCard'
@@ -23,6 +24,7 @@ export function ScheduleView() {
   const state = useStore((s) => s.state)
   const query = useRouteQuery()
   const [localFocus, setLocalFocus] = useState<Piece | undefined>()
+  const [localMini, setLocalMini] = useState<number | undefined>()
 
   const focusId = query.get('focus')
   const miniMin = Number(query.get('min')) > 0 ? Number(query.get('min')) : undefined
@@ -33,6 +35,7 @@ export function ScheduleView() {
   const focus = queryFocus ?? localFocus
   const closeFocus = () => {
     setLocalFocus(undefined)
+    setLocalMini(undefined)
     if (focusId) navigate('/today', { replace: true })
   }
 
@@ -40,6 +43,13 @@ export function ScheduleView() {
 
   return (
     <div className="sc-sched">
+      <FocusBarHost
+        hidden={focus !== undefined}
+        onOpen={(piece, mini) => {
+          setLocalMini(mini)
+          setLocalFocus(piece)
+        }}
+      />
       <CoachMessages />
       {noTasks ? (
         <EmptyState
@@ -51,8 +61,17 @@ export function ScheduleView() {
         </EmptyState>
       ) : (
         <>
-          <TodayCard forceEarlier={query.get('earlier') === '1'} onStart={setLocalFocus} />
-          <ComingUp onStart={setLocalFocus} />
+          <TodayCard forceEarlier={query.get('earlier') === '1'} onStart={(p) => {
+              setLocalMini(undefined)
+              setLocalFocus(p)
+            }}
+          />
+          <ComingUp
+            onStart={(p) => {
+              setLocalMini(undefined)
+              setLocalFocus(p)
+            }}
+          />
         </>
       )}
       <HomeNudges />
@@ -61,7 +80,7 @@ export function ScheduleView() {
           Add or remove time blocks on any day and the plan re-sorts itself, putting whatever is due soonest first. Check off a piece when you do it, or use the ⋯ menu to log a different amount of time, finish a task early or move it to tomorrow. Anything you don't finish rolls forward on its own, and checking off something from a later day counts as working ahead today.
         </p>
       </Disclosure>
-      {focus ? <FocusView key={focus.key} piece={focus} miniMin={queryFocus ? (miniMin ?? 15) : undefined} onClose={closeFocus} /> : null}
+      {focus ? <FocusView key={focus.key} piece={focus} miniMin={queryFocus ? (miniMin ?? 15) : localMini} onClose={closeFocus} /> : null}
     </div>
   )
 }

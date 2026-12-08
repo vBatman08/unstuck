@@ -2,6 +2,9 @@ import type { Store } from './types.ts'
 
 export const FREE_LIMIT = 3
 export const SUPPORTER_LIMIT = 100
+/** Failed tries (a link that gave no calendar) allowed per day: per account when signed in, per network when not. They do not use up the daily checks. */
+export const FAILED_LIMIT_ACCOUNT = 20
+export const FAILED_LIMIT_NETWORK = 40
 /** Ceiling for everyone behind one address when each device sends its own id (shared school or campus Wi-Fi). */
 export const NETWORK_LIMIT = 60
 
@@ -31,3 +34,6 @@ export const bump = (store: Store, key: string, nowMs: number): Promise<number> 
 
 /** Drops counter rows older than yesterday. */
 export const purgeOld = (store: Store, nowMs: number): Promise<void> => store.purgeCountersBefore(addDays(dayOf(nowMs), -1))
+
+/** Gives one check back. */
+export const unbump = (store: Store, key: string, nowMs: number): Promise<void> => store.decrementCount(key, dayOf(nowMs))

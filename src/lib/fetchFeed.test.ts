@@ -100,12 +100,87 @@ describe('fetchFeed with a relay', () => {
     expect((err as Error).message).toMatch(/This network/)
   })
 
+  it('a failed-scope 429 shows the failed-tries line and is not a daily-check limit', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ error: 'limit', scope: 'failed' }), { status: 429 })))
+    const { fetchFeed, FeedLimitError } = await load('/api/ics')
+    const err = await fetchFeed('https://example.com/a.ics').catch((e: unknown) => e)
+    expect(err).not.toBeInstanceOf(FeedLimitError)
+    expect((err as Error).message).toBe("Too many calendar links didn't work today. Try again tomorrow, or upload the file.")
+    expect((err as Error).message).not.toMatch(/free check/)
+  })
+
   it('falls back to the free limit when the 429 body is unreadable', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response('nope', { status: 429 })))
     const { fetchFeed, FeedLimitError } = await load('/api/ics')
     const err = await fetchFeed('https://example.com/a.ics').catch((e: unknown) => e)
     expect(err).toBeInstanceOf(FeedLimitError)
     expect((err as InstanceType<typeof FeedLimitError>).limit).toBe(3)
+  })
+})
+
+describe('fetchFeed clean-up, retry and messages', () => {
+  const reply = (status: number, reason?: string) => new Response(JSON.stringify({ error: 'x', ...(reason ? { reason } : {}) }), { status })
+  it('trims spaces, quotes and angle brackets around a pasted link', async () => {
+    const fetchMock = vi.fn(async () => new Response('BEGIN:VCALENDAR', { status: 200 }))
+    vi.stubGlobal('fetch', fetchMock)
+    const { fetchFeed } = await load('/api/ics')
+    for (const raw of ['  <https://example.com/a.ics>  ', '"https://example.com/a.ics"', '\u201chttps://example.com/a.ics\u201d ', ' webcal://example.com/a.ics\n'])
+      await fetchFeed(raw)
+    for (const c of fetchMock.mock.calls as unknown as Array<[string, RequestInit]>) expect(JSON.parse(c[1].body as string)).toEqual({ url: 'https://example.com/a.ics' })
+  })
+  it('retries once after a timeout, then succeeds', async () => {
+    const fetchMock = vi.fn().mockResolvedValueOnce(reply(502, 'timeout')).mockResolvedValueOnce(new Response('BEGIN:VCALENDAR', { status: 200 }))
+    vi.stubGlobal('fetch', fetchMock)
+    const { fetchFeed } = await load('/api/ics')
+    await expect(fetchFeed('https://example.com/a.ics')).resolves.toContain('BEGIN:VCALENDAR')
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+  })
+  it('retries once after an upstream failure, then gives up', async () => {
+    const fetchMock = vi.fn(async () => reply(502, 'upstream'))
+    vi.stubGlobal('fetch', fetchMock)
+    const { fetchFeed } = await load('/api/ics')
+    await expect(fetchFeed('https://example.com/a.ics')).rejects.toThrow(/didn't respond/)
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+  })
+  it.each([
+    ['badredirect', /didn't respond/],
+    ['badrequest', /refused that link/],
+  ] as const)('does not retry %s', async (reason, message) => {
+    const fetchMock = vi.fn(async () => reply(502, reason))
+    vi.stubGlobal('fetch', fetchMock)
+    const { fetchFeed } = await load('/api/ics')
+    await expect(fetchFeed('https://example.com/a.ics')).rejects.toThrow(message)
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+  it('does not retry when retry is false', async () => {
+    const fetchMock = vi.fn(async () => reply(502, 'timeout'))
+    vi.stubGlobal('fetch', fetchMock)
+    const { fetchFeed } = await load('/api/ics')
+    await expect(fetchFeed('https://example.com/a.ics', { retry: false })).rejects.toThrow(/took too long/)
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+  it('says Canvas took too long after a second timeout', async () => {
+    const fetchMock = vi.fn(async () => reply(502, 'timeout'))
+    vi.stubGlobal('fetch', fetchMock)
+    const { fetchFeed } = await load('/api/ics')
+    await expect(fetchFeed('https://example.com/a.ics')).rejects.toThrow(/^Canvas took too long to answer\. Try again in a minute\. You can also download/)
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+  })
+  it.each(['refused', 'notfound'])('does not retry %s and says the link may have been reset', async (reason) => {
+    const fetchMock = vi.fn(async () => reply(502, reason))
+    vi.stubGlobal('fetch', fetchMock)
+    const { fetchFeed } = await load('/api/ics')
+    await expect(fetchFeed('https://example.com/a.ics')).rejects.toThrow(/^Canvas refused that link\. It may have been reset\. Copy the calendar feed link again\. You can also download/)
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+  it('keeps the wording for a page address (422) and a big file (413), without retrying', async () => {
+    const fetchMock = vi.fn(async () => reply(422, 'notcalendar'))
+    vi.stubGlobal('fetch', fetchMock)
+    const { fetchFeed } = await load('/api/ics')
+    await expect(fetchFeed('https://example.com/a.ics')).rejects.toThrow(/not the page address/)
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    fetchMock.mockImplementation(async () => reply(413, 'toolarge'))
+    await expect(fetchFeed('https://example.com/a.ics')).rejects.toThrow(/too big/)
   })
 })
 

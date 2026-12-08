@@ -4,10 +4,12 @@
 import { useEffect } from 'react'
 import { dateOf, nowLocal } from '../../engine/time'
 import { isSupporter, useAccount } from '../../lib/account'
-import { relayAvailable } from '../../lib/fetchFeed'
+import { parseIcs } from '../../engine/ics'
+import { FeedLimitError, fetchFeed, relayAvailable } from '../../lib/fetchFeed'
 import { useStore } from '../../store'
 import type { CalendarFeed } from '../../types'
-import { checkCanvasFeed } from './check'
+import { type AutoFailure, shouldAutoCheck } from './autoCheck'
+import { runCheck } from './check'
 import { dueHourly, dueOnOpen, msUntilNext, utcDay } from './schedule'
 import { CANVAS_SESSION_ID, useSync } from './syncStore'
 
@@ -18,6 +20,9 @@ const IS_EXTENSION = import.meta.env.VITE_TARGET === 'extension'
 export function savedCanvasFeed(feeds: CalendarFeed[]): CalendarFeed | undefined {
   return feeds.find((f) => f.kind === 'canvas' && !!f.url)
 }
+
+/** The last automatic check of a saved link that failed (not a daily limit). In memory only; a manual check ignores it. */
+let autoFailure: AutoFailure | null = null
 
 /** Extension only: check Canvas with the browser's login. Loaded lazily so the website bundle never contains it. */
 async function checkSession(): Promise<void> {
@@ -64,12 +69,18 @@ export function useCanvasAutoCheck(): void {
         return
       }
       if (!isSupporter(useAccount.getState().account, dateOf(nowLocal()))) return
-      if (due(last(), Date.now())) {
+      if (due(last(), Date.now()) && (viaSession || shouldAutoCheck(autoFailure, f?.url, Date.now()))) {
         try {
           if (viaSession) await checkSession()
-          else if (f) await checkCanvasFeed(f, { setBanner: true })
-        } catch {
-          // Silent. A limit error has already stopped checks for today.
+          else if (f?.url) {
+            // Automatic checks never retry on their own, so a broken link costs one failed try per check.
+            const url = f.url
+            const r = await runCheck({ id: f.id, load: async () => parseIcs(await fetchFeed(url, { retry: false })) }, { setBanner: true })
+            if (r.kind !== 'busy') autoFailure = null
+          }
+        } catch (e) {
+          // Silent. A limit error has already stopped checks for today; any other failure pauses this link for 6 hours.
+          if (!viaSession && f?.url && !(e instanceof FeedLimitError)) autoFailure = { url: f.url, at: Date.now() }
         }
       }
       schedule()

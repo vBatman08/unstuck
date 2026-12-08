@@ -10,6 +10,7 @@ import { checkCanvasSession } from './sync'
 import { extApi } from '../browser'
 import { relativeTime } from '../../features/sync/schedule'
 import { CANVAS_SESSION_ID, useSync } from '../../features/sync/syncStore'
+import type { IcsEvent } from '../../engine/ics'
 import type { ImportCandidate } from '../../types'
 import { Button, Stack, Text, TextInput } from '../../ui'
 
@@ -27,7 +28,7 @@ function problemFor(e: unknown, connecting: boolean): Problem {
   return { text: NOT_CANVAS }
 }
 
-export function CanvasSessionCard({ onCandidates }: { onCandidates: (candidates: ImportCandidate[]) => boolean }) {
+export function CanvasSessionCard({ onCandidates }: { onCandidates: (candidates: ImportCandidate[], events?: IcsEvent[]) => boolean }) {
   const session = useSync((s) => s.session)
   const lastAt = useSync((s) => s.lastChecked[CANVAS_SESSION_ID])
   const checkingNow = useSync((s) => s.checking)
@@ -78,7 +79,7 @@ export function CanvasSessionCard({ onCandidates }: { onCandidates: (candidates:
       const r = await checkCanvasSession({ setBanner: false })
       // The same opening step for both: past assignments still get their line and button. Only when it shows nothing do we say so.
       if (r.kind === 'review' || r.kind === 'nothing') {
-        if (!onCandidates(r.all)) setNote('Canvas has nothing new.')
+        if (!onCandidates(r.all, r.events)) setNote('Canvas has nothing new.')
       } else if (r.kind === 'empty') setNote('Canvas has nothing new.')
     } catch (e) {
       setProblem(problemFor(e, false))

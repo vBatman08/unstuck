@@ -174,10 +174,10 @@ Do not press Ko-fi's test buttons yet. They will fail until Part E is done.
 
 ---
 
-## Part E — Cloudflare: the four settings (about 5 minutes)
+## Part E — Cloudflare: the settings (about 5 minutes)
 
 1. Go to **Workers & Pages**, click **unstuck**, then **"Settings"**, then **"Variables and Secrets"**.
-2. Click **"Add"** and add these four rows. For the two secrets, choose the **Secret** type
+2. Click **"Add"** and add these rows (the last one is optional). For the two secrets, choose the **Secret** type
    (or click **"Encrypt"**) before saving.
 
    | Variable name (type exactly) | Type | Value |
@@ -186,6 +186,7 @@ Do not press Ko-fi's test buttons yet. They will fail until Part E is done.
    | `GOOGLE_CLIENT_ID` | Text | item 2, the Google Client ID |
    | `KOFI_VERIFICATION_TOKEN` | **Secret** | item 4, from Ko-fi |
    | `SESSION_SECRET` | **Secret** | a long random string, see below |
+   | `OWNER_EMAILS` | Text | *optional*: your own email, see "Make yourself the owner" below |
 
 3. To make the random string for `SESSION_SECRET`: open the **Terminal** app on your Mac, paste
    this, press Return, and copy the long line it prints straight into Cloudflare:
@@ -227,6 +228,28 @@ These settings start working the next time Cloudflare deploys, which happens in 
 
 If step 4 does not work, that is the one part that could not be tested ahead of time (Ko-fi's
 exact message format). Tell Claude and it can be fixed quickly.
+
+---
+
+## Optional: make yourself the owner
+
+The owner account has every supporter feature on, with no donation needed. You do this once.
+
+1. Go to **Workers & Pages**, click **unstuck**, then **"Settings"**, then **"Variables and Secrets"**.
+2. Click **"Add"**. Variable name: `OWNER_EMAILS` (type it exactly). Type: **Text**. Value: the
+   email of the Google account you sign in to Unstuck with. Capital letters do not matter. To
+   list more than one, put a comma between them.
+3. Click **"Save"**.
+4. Make Cloudflare deploy again, either way:
+   - In **GitHub Desktop**, push any waiting change with **Push origin**; or
+   - In Cloudflare open **unstuck**, then **"Deployments"**, and press **"Retry deployment"** on
+     the latest one.
+5. When it says the deployment succeeded, open Unstuck, go to **Setup**, then **Support this**,
+   press **Sign out**, and sign in with Google again. The card now says **Owner account. Every
+   supporter feature is on.**
+
+This email goes only into Cloudflare. Never paste it into chat with Claude and never put it in
+a file on GitHub.
 
 ---
 

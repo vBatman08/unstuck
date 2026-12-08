@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { RefreshCw } from 'lucide-react'
-import { canvasCandidates, parseIcs } from '../../engine/ics'
+import { canvasCandidates, type IcsEvent, parseIcs } from '../../engine/ics'
 import { fmtDue } from '../../engine/time'
 import { FeedLimitError, type LimitScope, relayAvailable } from '../../lib/fetchFeed'
 import { useNow, useStore } from '../../store'
@@ -10,11 +10,12 @@ import { type CheckResult, checkCanvasFeed } from '../sync/check'
 import { relativeTime } from '../sync/schedule'
 import { CANVAS_SESSION_ID, type Pending, useSync } from '../sync/syncStore'
 import type { CalendarFeed, ImportCandidate } from '../../types'
-import { Button, Stack, Text, useToast } from '../../ui'
+import { Button, Disclosure, Stack, Tag, Text, useToast } from '../../ui'
 import { FeedSource } from './FeedSource'
 import { FileButton } from './FileButton'
 import { LimitNote } from './LimitNote'
-import { useWaiting } from './inbox'
+import { classesFound, type ClassRow } from './classesFound'
+import { readWaiting, useWaiting } from './inbox'
 import { ImportWalk } from './ImportWalk'
 import { addPast, startImport } from './startImport'
 import { tidyCandidates } from './tidyTitle'
@@ -29,7 +30,7 @@ function lastChecked(checkedAt: number | undefined, lastImported: string | undef
 
 export interface CanvasImportProps {
   /** Extension only: a card shown first (above the saved-link and file options) while no review is open. It can open the review with candidates it found. */
-  top?: (api: { openSessionCandidates: (candidates: ImportCandidate[]) => boolean }) => ReactNode
+  top?: (api: { openSessionCandidates: (candidates: ImportCandidate[], events?: IcsEvent[]) => boolean }) => ReactNode
 }
 
 export function CanvasImport({ top }: CanvasImportProps = {}) {
@@ -42,6 +43,8 @@ export function CanvasImport({ top }: CanvasImportProps = {}) {
   const [past, setPast] = useState<ImportCandidate[]>([])
   /** Past ones that were added: they stay listed although they are past due. */
   const [keep, setKeep] = useState<ReadonlySet<string>>(() => new Set())
+  /** Every class the last import found; stays until the next import. */
+  const [found, setFound] = useState<ClassRow[]>([])
   const [error, setError] = useState('')
   const [checking, setChecking] = useState(false)
   const [limited, setLimited] = useState<LimitScope | null>(null)
@@ -63,7 +66,8 @@ export function CanvasImport({ top }: CanvasImportProps = {}) {
    * Candidates must be tidied already. Saves moved due dates, puts new ones on the waiting list, opens the walk-through.
    * `fromCheck` (a check of Canvas, not a file): when nothing is new it only says so. Returns whether anything was shown.
    */
-  const openCandidates = (candidates: ImportCandidate[], url?: string, session = false, fromCheck = session): boolean => {
+  const openCandidates = (candidates: ImportCandidate[], url?: string, session = false, fromCheck = session, events?: IcsEvent[]): boolean => {
+    setFound(classesFound(candidates, useStore.getState().state, new Set(readWaiting().map((i) => i.uid)), events))
     setError('')
     setNote('')
     setCapNote('')
@@ -84,7 +88,10 @@ export function CanvasImport({ top }: CanvasImportProps = {}) {
     return shown
   }
 
-  const open = (text: string, url?: string) => openCandidates(tidyCandidates(canvasCandidates(parseIcs(text), state, now), state.courses), url)
+  const open = (text: string, url?: string) => {
+    const events = parseIcs(text)
+    return openCandidates(tidyCandidates(canvasCandidates(events, state, now), state.courses), url, false, false, events)
+  }
 
   /**
    * The main page banner's "Review": check Canvas again rather than trust the list the banner was made from, which may be old.
@@ -107,7 +114,7 @@ export function CanvasImport({ top }: CanvasImportProps = {}) {
         r = await checkCanvasFeed(feed, { setBanner: false })
       }
       if (r?.kind === 'review' || r?.kind === 'nothing') {
-        openCandidates(r.all, isSession ? undefined : feed?.url, isSession, true)
+        openCandidates(r.all, isSession ? undefined : feed?.url, isSession, true, r.events)
         return
       }
       if (r?.kind === 'empty') {
@@ -149,7 +156,7 @@ export function CanvasImport({ top }: CanvasImportProps = {}) {
     setChecking(true)
     try {
       const r = await checkCanvasFeed(feed, { setBanner: false })
-      if (r.kind === 'review' || r.kind === 'nothing') openCandidates(r.all, feed.url, false, true)
+      if (r.kind === 'review' || r.kind === 'nothing') openCandidates(r.all, feed.url, false, true, r.events)
       else if (r.kind === 'empty') setError(NOTHING_FOUND)
     } catch (e) {
       if (e instanceof FeedLimitError) setLimited(e.scope)
@@ -174,6 +181,7 @@ export function CanvasImport({ top }: CanvasImportProps = {}) {
 
   return (
     <Stack gap={3}>
+      {found.length > 0 ? <ClassesFound rows={found} /> : null}
       {past.length > 0 ? (
         <div className="imp-pastline">
           <Text variant="small" muted>
@@ -222,7 +230,7 @@ export function CanvasImport({ top }: CanvasImportProps = {}) {
               <Button onClick={() => setWalking(true)}>Go through them</Button>
             </div>
           ) : null}
-          {top ? top({ openSessionCandidates: (c) => openCandidates(c, undefined, true, true) }) : null}
+          {top ? top({ openSessionCandidates: (c, e) => openCandidates(c, undefined, true, true, e) }) : null}
           {feed?.url && RELAY ? (
             <div className="imp-checkline">
               <Text>
@@ -300,5 +308,42 @@ export function CanvasImport({ top }: CanvasImportProps = {}) {
         </>
       )}
     </Stack>
+  )
+}
+
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
+
+/** The counts that are not zero, joined with " · ", and the plain lines where they apply. */
+function rowLine(r: ClassRow): string {
+  const parts: string[] = []
+  if (r.fresh > 0) parts.push(`${r.fresh} new`)
+  if (r.inPlan > 0) parts.push(`${r.inPlan} in your plan`)
+  if (r.waiting > 0) parts.push(`${r.waiting} waiting`)
+  if (r.past > 0) parts.push(`${r.past} past`)
+  const assignments = r.fresh + r.inPlan + r.waiting + r.past
+  if (assignments === 0 && r.eventsOnly > 0) parts.push(`${plural(r.eventsOnly, 'calendar event', 'calendar events')}, no assignments`)
+  else if (r.fresh + r.inPlan + r.waiting === 0) parts.push('nothing due from today on')
+  return parts.join(' \u00b7 ')
+}
+
+function ClassesFound({ rows }: { rows: ClassRow[] }) {
+  return (
+    <section className="imp-found" aria-label="Classes found">
+      <Text strong>Classes found: {rows.filter((r) => !r.noClass).length}</Text>
+      <ul className="imp-found-list">
+        {rows.map((r) => (
+          <li key={r.canvasName || '\u0000none'} className="imp-found-row">
+            {r.existing && r.color !== undefined ? <Tag color={r.color}>{r.className}</Tag> : <span className="imp-found-tag">{r.className}</span>}
+            {r.canvasName && r.canvasName !== r.className ? <span className="imp-found-canvas">{r.canvasName}</span> : null}
+            <span className="imp-found-counts">{rowLine(r)}</span>
+          </li>
+        ))}
+      </ul>
+      <Disclosure summary="Is a class missing?" quiet>
+        <Text variant="small" muted>
+          Canvas only sends assignments that are published and have a due date. Ask the teacher, or add the work by hand.
+        </Text>
+      </Disclosure>
+    </section>
   )
 }

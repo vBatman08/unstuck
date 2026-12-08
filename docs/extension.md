@@ -45,11 +45,24 @@ Tick these off as you go.
 - [ ] Open Setup, then Import. Type your school's Canvas address and press **"Connect Canvas"**. Chrome asks to let Unstuck read that one site: allow it. It says "Connected to ..." if you are logged in to Canvas in this browser.
 - [ ] Press **"Sync Canvas now"**. You get a review screen of new work, or "Canvas has nothing new."
 - [ ] Turn on a reminder. Chrome asks to allow notifications: allow it.
+- [ ] Reminders with no Unstuck tab open: turn on reminders (Setup, then Reminders), add a study time that starts 6 minutes from now, close every Unstuck tab (new tabs and popups), then wait. A notification saying "Starts in 5 minutes." should appear about a minute later. Click it: a new tab opens on Unstuck.
+
+## Part D2: Notifications with no Unstuck tab open (new in version 0.2.0)
+
+The extension now has a small background helper (Chrome calls it a "service worker"). It lets
+reminders arrive even when no Unstuck tab is open, as long as Chrome itself is running.
+
+- On the card in `chrome://extensions`, Chrome will now list **"service worker"** next to "Inspect views". That is this helper. It is normal.
+- To turn notifications on: open Unstuck, click **Setup**, then **Reminders**, switch a reminder on, and click **"Allow"** when Chrome asks.
+- If nothing appears on a Mac: open **System Settings**, then **Notifications**, scroll to **Google Chrome**, and make sure **"Allow notifications"** is on.
+- Study-time reminders now come 5 minutes before the study time starts. Each study time gets one notification only, not a second one when it begins.
+- Clicking a notification opens the right page in Unstuck, even if some time has passed.
+- If Chrome is fully quit, nothing can show. A reminder that was due while Chrome was closed or the computer was asleep still shows if Chrome wakes within 10 minutes of it; after more than 10 minutes it is skipped.
 
 ## Part E: After the code changes
 
 1. In the Terminal, in the unstuck folder, run `npm run build:ext` again.
-2. In `chrome://extensions`, find the Unstuck card and press the round **reload arrow** on it.
+2. In `chrome://extensions`, find the Unstuck card and press the round **reload arrow** on it. Do this every time you pull a new version, or the new background helper is not used.
 3. Open a new tab to see the change.
 
 ## Part F: Remove it
@@ -76,4 +89,5 @@ Not needed for testing. Check each point on Google's own pages, because prices a
   - Unstuck website: so the extension's small script can hand over your plan or sign-in when you ask.
   - Your school's Canvas site: read upcoming assignments, asked for only when connected.
   - Notifications: reminders, asked for only when turned on.
+  - Alarms: wakes the background helper at the time of each reminder.
 - Google reviews each submission, which can take days. Expect questions about the permissions.

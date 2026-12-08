@@ -1,18 +1,19 @@
-// WeeklyBlocksEditor: the usual week, Monday first, with add / edit / remove and one-tap presets. No props.
+// WeeklyBlocksEditor: the usual week, Monday first, with add / edit / remove and one-tap presets. Optional free-period switch (Setup only).
 import { useState } from 'react'
 import { X } from 'lucide-react'
 import { clockToMin, minToClock, newId } from '../../engine/time'
 import { useStore } from '../../store'
-import { Button, IconButton, Sheet, Stack, Text, TimeInput, useToast } from '../../ui'
+import { Button, IconButton, Sheet, Stack, Text, TimeInput, Toggle, useToast } from '../../ui'
 import type { WeeklyBlock } from '../../types'
 import { PRESETS, WEEKDAY_NAMES, WEEK_ORDER, checkBlock, fmtRange, presetAdditions } from './blockMath'
 import './blocks.css'
 
 type Editing = { weekday: number; id?: string }
 
-export function WeeklyBlocksEditor() {
+export function WeeklyBlocksEditor({ showFreePeriodSwitch = false }: { showFreePeriodSwitch?: boolean }) {
   const weekly = useStore((s) => s.state.weeklyBlocks)
   const act = useStore((s) => s.act)
+  const freePeriod = useStore((s) => s.state.settings.freePeriod)
   const toast = useToast()
   const [editing, setEditing] = useState<Editing | null>(null)
   const [start, setStart] = useState('16:00')
@@ -110,6 +111,13 @@ export function WeeklyBlocksEditor() {
           )
         })}
       </ul>
+      {showFreePeriodSwitch ? (
+        <Toggle
+          label="Ask about my free period on school days"
+          checked={freePeriod?.off !== true}
+          onChange={(on) => act.updateSettings({ freePeriod: { ...freePeriod, off: on ? undefined : true } })}
+        />
+      ) : null}
       <Sheet
         open={editing !== null}
         onClose={() => setEditing(null)}

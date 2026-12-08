@@ -44,15 +44,23 @@ export function limitMessage(limit: number, scope: LimitScope, time: string): st
   return `That was today's ${limit} free checks from a link. More at ${time}. You can still upload the file.`
 }
 
-async function limitFrom(res: Response): Promise<{ limit: number; scope: LimitScope }> {
+/** Too many calendar links failed today (HTTP 429 with scope "failed"). Not a daily-check limit: free checks are not used up. */
+export class FailedTriesError extends Error {
+  constructor() {
+    super("Too many calendar links didn't work today. Try again tomorrow, or upload the file.")
+    this.name = 'FailedTriesError'
+  }
+}
+
+async function limitFrom(res: Response): Promise<{ limit: number; scope: LimitScope | 'failed' }> {
   let limit = 3
-  let scope: LimitScope = 'device'
+  let scope: LimitScope | 'failed' = 'device'
   try {
     const body: unknown = await res.json()
     if (typeof body === 'object' && body !== null) {
       const o = body as Record<string, unknown>
       if (typeof o.limit === 'number' && Number.isFinite(o.limit) && o.limit > 0) limit = o.limit
-      if (o.scope === 'device' || o.scope === 'network' || o.scope === 'account') scope = o.scope
+      if (o.scope === 'device' || o.scope === 'network' || o.scope === 'account' || o.scope === 'failed') scope = o.scope
     }
   } catch {
     // no readable body: fall back to the free limit
@@ -101,11 +109,47 @@ export function forgetDeviceId(storage: DeviceStorage | null = browserStorage())
   }
 }
 
-export async function fetchFeed(url: string): Promise<string> {
+/** Trims spaces, quotes and angle brackets that come along when a link is pasted. */
+export function cleanLink(url: string): string {
+  return url.trim().replace(/^[\s"'“”‘’<]+|[\s"'“”‘’>]+$/g, '')
+}
+
+type RelayReason = 'timeout' | 'refused' | 'notfound' | 'upstream' | 'badredirect' | 'badrequest' | 'notcalendar' | 'toolarge'
+
+async function reasonFrom(res: Response): Promise<RelayReason | null> {
+  try {
+    const body: unknown = await res.json()
+    const r = typeof body === 'object' && body !== null ? (body as Record<string, unknown>).reason : null
+    return r === 'timeout' || r === 'refused' || r === 'notfound' || r === 'upstream' || r === 'badredirect' || r === 'badrequest' || r === 'notcalendar' || r === 'toolarge' ? r : null
+  } catch {
+    return null
+  }
+}
+
+/** One automatic retry after a timeout or an upstream failure (never for automatic checks: pass retry false), then the error goes up. */
+export async function fetchFeed(url: string, opts: { retry?: boolean } = {}): Promise<string> {
+  try {
+    return await fetchFeedOnce(url)
+  } catch (e) {
+    if (opts.retry !== false && e instanceof RelayFailure && (e.reason === 'timeout' || e.reason === 'upstream')) return fetchFeedOnce(url)
+    throw e
+  }
+}
+
+class RelayFailure extends Error {
+  reason: RelayReason | null
+  constructor(message: string, reason: RelayReason | null) {
+    super(message)
+    this.name = 'RelayFailure'
+    this.reason = reason
+  }
+}
+
+async function fetchFeedOnce(url: string): Promise<string> {
   if (!relayAvailable()) {
     throw new Error('Calendar links can\'t be fetched here. Open the link in your browser to download the .ics file, then upload that file instead.')
   }
-  let link = url.trim()
+  let link = cleanLink(url)
   if (/^webcal:\/\//i.test(link)) link = 'https://' + link.slice('webcal://'.length)
   let parsed: URL
   try {
@@ -140,10 +184,17 @@ export async function fetchFeed(url: string): Promise<string> {
   if (!res.ok) {
     if (res.status === 429) {
       const { limit, scope } = await limitFrom(res)
+      if (scope === 'failed') throw new FailedTriesError()
       throw new FeedLimitError(limit, scope)
     }
     if (res.status === 400) {
       throw new Error(`That link doesn't look right. Copy the full calendar link again and paste it. ${FALLBACK}`)
+    }
+    const reason = await reasonFrom(res)
+    if (reason === 'timeout') throw new RelayFailure(`Canvas took too long to answer. Try again in a minute. ${FALLBACK}`, reason)
+    // Canvas answers 400 to a feed link it no longer knows (seen on real school hosts).
+    if (reason === 'refused' || reason === 'notfound' || reason === 'badrequest') {
+      throw new RelayFailure(`Canvas refused that link. It may have been reset. Copy the calendar feed link again. ${FALLBACK}`, reason)
     }
     if (res.status === 422) {
       throw new Error(`That link didn't give us a calendar file. Check that you copied the calendar feed link, not the page address. ${FALLBACK}`)
@@ -151,7 +202,7 @@ export async function fetchFeed(url: string): Promise<string> {
     if (res.status === 413) {
       throw new Error(`That calendar file is too big to load from a link. ${FALLBACK}`)
     }
-    throw new Error(`The calendar didn't respond. The link may have expired or been reset. ${FALLBACK}`)
+    throw new RelayFailure(`The calendar didn't respond. The link may have expired or been reset. ${FALLBACK}`, reason)
   }
 
   const text = await res.text()

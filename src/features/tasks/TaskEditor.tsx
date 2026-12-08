@@ -4,6 +4,7 @@ import { useRef, useState } from 'react'
 import { ArrowDown, ArrowUp, Plus, Trash2 } from 'lucide-react'
 import { dateOf, fmtDue, fmtMin, newId } from '../../engine/time'
 import { useNow, useStore } from '../../store'
+import { endTimerForChunks } from '../today/sessionTarget'
 import {
   Button,
   ChipGroup,
@@ -90,6 +91,7 @@ function Editor({ task, onClose }: { task: Task; onClose: () => void }) {
 
   const doDelete = () => {
     const copy = task
+    endTimerForChunks(task.chunks.map((c) => c.id))
     act.deleteTask({ id: task.id })
     setConfirmDelete(false)
     onClose()
@@ -139,6 +141,7 @@ function Editor({ task, onClose }: { task: Task; onClose: () => void }) {
             ) : (
               <Button
                 onClick={() => {
+                  endTimerForChunks(task.chunks.map((c) => c.id))
                   const open = task.chunks.filter((c) => !c.done).map((c) => c.id)
                   act.finishTask({ taskId: task.id, date: today })
                   toast.show(`Marked ${task.title} finished`, {
@@ -212,6 +215,7 @@ function Editor({ task, onClose }: { task: Task; onClose: () => void }) {
                     onChange={(next) => {
                       if (next) {
                         ticked.current.set(c.id, Math.max(0, c.estMin - c.loggedMin))
+                        endTimerForChunks([c.id])
                         act.completeChunk({ chunkId: c.id, date: today })
                         return
                       }

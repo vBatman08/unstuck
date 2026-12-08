@@ -34,7 +34,8 @@ export function importSummary(
 }
 
 /** Support row state: "Supporter until Dec 3, 2027" / "signed in" / "optional". */
-export function supportSummary(supporterUntil: string | null, signedIn: boolean, supporter: boolean): string {
+export function supportSummary(supporterUntil: string | null, signedIn: boolean, supporter: boolean, owner = false): string {
+  if (owner) return 'Owner account'
   if (supporter && supporterUntil) return `Supporter until ${fmtLongDate(supporterUntil)}`
   return signedIn ? 'signed in' : 'optional'
 }

@@ -51,6 +51,23 @@ function cleanImportNames(c0: Course): Course {
   return names.length > 0 ? { ...rest, importNames: names } : rest
 }
 
+/** Keeps the Revision 8 settings only when well-formed; anything else is dropped. */
+function cleanNewSettings(s: Rec, rem: Rec): Pick<AppState['settings'], 'freePeriod' | 'focusRhythm' | 'recapTime'> & { recap?: boolean } {
+  const out: Pick<AppState['settings'], 'freePeriod' | 'focusRhythm' | 'recapTime'> & { recap?: boolean } = {}
+  if (isRec(s.freePeriod)) {
+    const f = s.freePeriod
+    const fp: NonNullable<AppState['settings']['freePeriod']> = {}
+    if (typeof f.off === 'boolean') fp.off = f.off
+    if (isClock(f.time)) fp.time = f.time
+    if (isDate(f.answered)) fp.answered = f.answered
+    if (Object.keys(fp).length > 0) out.freePeriod = fp
+  }
+  if (s.focusRhythm === '25-5' || s.focusRhythm === '45-10' || s.focusRhythm === 'none') out.focusRhythm = s.focusRhythm
+  if (isClock(s.recapTime)) out.recapTime = s.recapTime
+  if (typeof rem.recap === 'boolean') out.recap = rem.recap
+  return out
+}
+
 /** Validate an unknown value as an AppState, filling in missing settings with defaults. */
 export function normalizeState(raw: unknown): { ok: true; state: AppState } | { ok: false; error: string } {
   if (!isRec(raw)) return { ok: false, error: 'The saved data is not in the expected format.' }
@@ -103,10 +120,15 @@ export function normalizeState(raw: unknown): { ok: true; state: AppState } | { 
 
   const base = initialState()
   const s = (raw.settings ?? {}) as Rec
+  const rawRem = isRec(s.reminders) ? s.reminders : {}
+  const { recap, ...newSettings } = cleanNewSettings(s, rawRem)
+  const { freePeriod: _fp, focusRhythm: _fr, recapTime: _rt, ...sRest } = s
+  const { recap: _rr, ...remRest } = rawRem
   const settings = {
     ...base.settings,
-    ...s,
-    reminders: { ...base.settings.reminders, ...(isRec(s.reminders) ? s.reminders : {}) },
+    ...sRest,
+    ...newSettings,
+    reminders: { ...base.settings.reminders, ...remRest, ...(recap !== undefined ? { recap } : {}) },
     earlyDueRule: { ...base.settings.earlyDueRule, ...(isRec(s.earlyDueRule) ? s.earlyDueRule : {}) },
   } as AppState['settings']
   const loaded = raw as unknown as AppState

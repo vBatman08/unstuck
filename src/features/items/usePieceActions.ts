@@ -8,6 +8,7 @@ import { useNow, useStore } from '../../store'
 import { useToast } from '../../ui'
 import { pieceName, planCheckOff, planCheckOffAll, shouldFinishChunk } from './pieces'
 import type { Piece } from './pieces'
+import { endTimerForPiece as endTimerFor } from '../today/sessionTarget'
 
 const loggedOn = (state: AppState, chunkId: string, date: ISODate): number =>
   state.workLog.reduce((n, w) => (w.chunkId === chunkId && w.date === date ? n + w.minutes : n), 0)
@@ -70,6 +71,7 @@ export function usePieceActions(): PieceActions {
       checkOff(piece) {
         const plan = planCheckOff(piece, today)
         if (!plan) return
+        endTimerFor(piece)
         if (plan.type === 'completeHomework') return finishHomework(piece, plan.minutes)
         const chunkId = plan.chunkId
         const prior = loggedOn(useStore.getState().state, chunkId, today)
@@ -89,25 +91,31 @@ export function usePieceActions(): PieceActions {
           total += d.minutes
         }
         if (done.length === 0) return
+        pieces.forEach((p) => endTimerFor(p))
         undoable(
           `Checked off homework for ${done.length} ${done.length === 1 ? 'class' : 'classes'}${total > 0 ? `, ${fmtMin(total)} logged` : ''}.${ahead(pieces[0])}`,
           () => done.forEach((d) => act.undoWork({ date: d.date, homeworkCourseId: d.courseId })),
         )
       },
       logMore: (piece, minutes) => {
-        if (minutes > 0) log(piece, minutes, false)
+        if (minutes <= 0) return
+        endTimerFor(piece)
+        log(piece, minutes, false)
       },
       logAndFinish(piece, minutes) {
+        endTimerFor(piece)
         if (piece.kind === 'homework') finishHomework(piece, minutes)
         else log(piece, minutes, true)
       },
       done(piece, minutes) {
+        endTimerFor(piece)
         if (piece.kind === 'homework') finishHomework(piece, minutes)
         else log(piece, minutes, shouldFinishChunk(piece, minutes))
       },
       finishTask(piece) {
         const task = useStore.getState().state.tasks.find((t) => t.id === piece.taskId)
         if (!task) return
+        endTimerFor(piece, task.chunks.map((c) => c.id))
         const open = task.chunks.filter((c) => !c.done).map((c) => c.id)
         act.finishTask({ taskId: task.id, date: today })
         undoable(`Marked ${task.title} finished.`, () => open.forEach((chunkId) => act.uncompleteChunk({ chunkId })))
@@ -125,6 +133,7 @@ export function usePieceActions(): PieceActions {
       notToday(piece, plannedMin) {
         const taskId = piece.taskId
         if (taskId === undefined) return
+        endTimerFor(piece, useStore.getState().state.tasks.find((t) => t.id === taskId)?.chunks.map((c) => c.id))
         const before = useStore.getState().state
         const prevStart = before.tasks.find((t) => t.id === taskId)?.startOn
         act.pushTask({ taskId, today, minutes: plannedMin })
@@ -145,6 +154,7 @@ export function usePieceActions(): PieceActions {
       },
       nothingAssigned(piece) {
         if (piece.courseId === undefined) return
+        endTimerFor(piece)
         const { courseId, date } = piece
         act.noHomework({ courseId, date })
         undoable(`Marked ${pieceName(piece)} as nothing assigned.`, () => act.undoWork({ date, homeworkCourseId: courseId }))

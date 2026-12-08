@@ -5,6 +5,7 @@ import { useMemo, useState } from 'react'
 import { fmtMin, dateOf } from '../../engine/time'
 import { navigate, useRouteQuery } from '../../lib/router'
 import { useNow, useSchedule, useStore } from '../../store'
+import { endTimerForChunks } from '../today/sessionTarget'
 import { Button, ChipGroup, EmptyState, Tag, Text, useIsNarrow, useToast } from '../../ui'
 import type { Course } from '../../types'
 import { CourseManager } from '../courses/CourseManager'
@@ -77,6 +78,7 @@ export function TasksView() {
 
   const finish = (t: (typeof tasks)[number], done: boolean) => {
     if (done) {
+      endTimerForChunks(t.chunks.map((c) => c.id))
       const open = t.chunks.filter((c) => !c.done).map((c) => c.id)
       act.finishTask({ taskId: t.id, date: today })
       toast.show(`Marked ${t.title} finished`, { action: { label: 'Undo', onClick: () => open.forEach((chunkId) => act.uncompleteChunk({ chunkId })) } })

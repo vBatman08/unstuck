@@ -4,6 +4,8 @@ import { useMemo } from 'react'
 import { AlarmClock } from 'lucide-react'
 import { uncheckedHomework } from '../../engine/schedule'
 import { dateOf, fmtDate, fmtMin } from '../../engine/time'
+import { navigate } from '../../lib/router'
+import { clearMovedToday, setMovedToday } from '../recap/moved'
 import { useAddTime } from '../coach/useFixAction'
 import { AllocationList } from '../items/AllocationList'
 import { buildPiece, flattenAllocations, isBehindClock } from '../items/pieces'
@@ -45,9 +47,16 @@ export function TodayCard({ forceEarlier, onStart }: { forceEarlier: boolean; on
   const capacity = blocks.reduce((n, b) => n + b.usableMin, 0) + loggedToday
   const plannedMin = dayPlan?.plannedMin ?? 0
 
+  const resume = () => {
+    clearMovedToday()
+    act.resumeDay()
+  }
+
   const endToday = () => {
+    setMovedToday(today, plannedMin)
     act.endDay({ date: today })
-    toast.show('Today is closed. What was left moves to your next free time.', { action: { label: 'Undo', onClick: () => act.resumeDay() } })
+    navigate('/today?recap=1')
+    toast.show('Today is closed. What was left moves to your next free time.', { action: { label: 'Undo', onClick: resume } })
   }
 
   return (
@@ -60,7 +69,7 @@ export function TodayCard({ forceEarlier, onStart }: { forceEarlier: boolean; on
           </p>
         </div>
         {ended ? (
-          <Button variant="secondary" size="tiny" onClick={() => act.resumeDay()}>
+          <Button variant="secondary" size="tiny" onClick={resume}>
             Resume today
           </Button>
         ) : pieces.length > 0 ? (

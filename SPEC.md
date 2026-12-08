@@ -927,3 +927,165 @@ Nothing from Canvas is scheduled until the person has decided about it, one assi
 ## 5. Done today line
 
 - With no time logged it reads "<n> done". With time: "<n> done · <time> logged".
+
+# Revision 8 — link and class fixes, owner account, free period, study buddy
+
+`src/engine/` is not edited. `src/types.ts` changes are already made by the director (all
+optional): `Settings.freePeriod`, `Settings.focusRhythm`, `Settings.recapTime`,
+`Settings.reminders.recap`, `Reminder.kind` also `'recap' | 'focus'`, `Reminder.url`.
+
+## 1. Calendar links (server relay)
+
+Cause found: Canvas answers 403 "you have not provided a valid user agent" to any request with no
+`User-Agent`, and the relay sent none. Also every failed try used up one of the 3 daily checks.
+
+- `server/ics.ts`: every upstream request sends `User-Agent: Unstuck-Calendar/1.0` (no personal
+  details). Timeout 25 s (was 10). Size cap 5 MB (was 2). Failures carry a reason:
+  `timeout`, `refused` (401/403), `notfound` (404/410), `upstream` (other status or network),
+  `notcalendar`, `toolarge`. The relay answers `{ error, reason }` with the same status codes as
+  before (502, 422, 413).
+- `server/app.ts`: a fetch that fails does not use up a daily check (the count is given back, or
+  only counted on success). To stop abuse, failed tries have their own ceiling of 20 a day per
+  network; past it the answer is 429 with `scope: 'network'`.
+- `src/lib/fetchFeed.ts`: trims spaces, quotes and angle brackets around a pasted link; one
+  automatic retry after a `timeout` or `upstream` failure; messages by reason: timeout "Canvas
+  took too long to answer. Try again in a minute."; refused / notfound "Canvas refused that link.
+  It may have been reset. Copy the calendar feed link again."; notcalendar and the page-address
+  case keep today's wording. Every message still ends with the upload fallback sentence.
+- The dev stand-in (`dev-api`) and all tests follow. A test proves the User-Agent is sent on
+  every hop of a redirect.
+
+## 2. Classes found
+
+Canvas facts (read from the Canvas source): the feed holds every course the student is in (the
+calendars ticked in Canvas do not matter), only published assignments with a due date, from 30
+days back to 366 days ahead, at most 1000. Each title ends in `[course code]`; an assignment with
+a per-section due date reads `Title (Section name) [course code]`.
+
+- Pure `src/features/import/classesFound.ts` (+ tests): `classesFound(candidates, state,
+  waitingUids, events?)` → one row per Canvas class name (plus one "No class" row when needed):
+  `{ canvasName, className (the Unstuck class it is or would be, short name), fresh, inPlan,
+  waiting, past, eventsOnly }`. `eventsOnly` counts calendar events (not assignments) in that
+  class when the raw events are given.
+- After every import from any source, above the walk-through and until the next import:
+  "Classes found: <n>", then one line per class: tag + Canvas name + the counts that are not
+  zero ("4 new · 2 in your plan · 3 past"). A class with nothing new and nothing in the plan
+  reads "nothing due from today on". Events-only classes read "<k> calendar events, no
+  assignments". Below: a small "Is a class missing?" disclosure: "Canvas only sends assignments
+  that are published and have a due date. Ask the teacher, or add the work by hand."
+- Class names are found even when the course code itself has square brackets or the title has
+  nested ones (balanced match at the end of the summary), done in the import layer when the
+  engine found no class.
+
+## 3. Owner account
+
+- New server variable `OWNER_EMAILS` (comma-separated, any case, set only in Cloudflare; never in
+  the repo). An account whose email is listed is a supporter with no end: the server answers
+  `supporterUntil: '2099-12-31'` and `owner: true` wherever it returns an account, and gives it the
+  supporter limits. No donation needed.
+- App: `Account.owner?: boolean`. Support card, supporter state: "Owner account. Every supporter
+  feature is on." in place of "Supporter until ...".
+- `docs/server-setup.md` gets a short part: add `OWNER_EMAILS` (type Text) in Cloudflare, then
+  push or press Retry deployment; sign out and in again.
+
+## 4. Free period
+
+- `Settings.freePeriod?: { off?: boolean; time?: ClockTime; answered?: ISODate }`.
+- Card at the top of the main page on Monday to Friday while `off` is not set, `answered` is not
+  today and the day is not ended: "Want to work during your free period today?" with "Yes" and
+  "No", and a small "Don't ask again".
+  - Yes → a time field (starts on the last time used, else 10:00) and "Add 65 minutes". It adds
+    a 65-minute study time today at that time with the existing `addBlock`, remembers the time,
+    sets `answered`, and shows "Added 65m at <time>." with Undo (Undo removes the block and
+    shows the card again). A time that overlaps a study time: "You already have study time
+    then." A time already over: "That time has passed."
+  - No → sets `answered` (gone until tomorrow). Don't ask again → `off: true`, with a toast that
+    says where to turn it back on.
+- Setup > Study times: switch "Ask about my free period on school days".
+- Pure logic with tests in `src/features/freeperiod/`.
+
+## 5. Study buddy
+
+### 5a. Check-ins
+- Block reminders become a heads-up: 5 minutes before the block ("Starts in 5 minutes."), done
+  in `src/features/reminders/queue.ts` on top of the engine's `buildReminders` (a block less
+  than 5 minutes away keeps "Starts now."). Falling-behind reminders are unchanged.
+- `buildQueue(state, schedule, now, focus)` = those + the recap reminder (5c) + focus phase
+  reminders (5b), soonest first, at most 40, each `{ at, kind, title, body, tag, url? }`.
+- Website: as today, timers in the page while it is open.
+- Extension: a background service worker (`extension/public/background.js`, plain script, no
+  imports) owns notifications so they arrive with no Unstuck tab open (Chrome must be running).
+  Pages write the queue to `chrome.storage.local` key `reminders:queue` as
+  `{ v: 1, items: [{ tag, atMs, title, body, url? }] }` whenever it changes and set no page
+  timers. The worker, on install, start-up, queue change and every alarm: clears its alarms
+  (names `r:<tag>`) and sets one per future item. On an alarm: if the item is still in the queue,
+  is at most 10 minutes late and the notifications permission is granted, it shows a
+  notification (icon `icon-128.png`, id = tag). Clicking a notification opens
+  `newtab.html` + the item's `url` (a hash route) and clears it. Manifest: `background.
+  service_worker`, permission `alarms` added; `notifications` stays optional. Version 0.2.0.
+  Tested with node:vm like `bridge.js`.
+
+### 5b. Focus timer with breaks
+- Rhythm chips in the focus view before starting: "25 / 5", "45 / 10", "No breaks"; the last
+  choice is kept in `Settings.focusRhythm` (`'25-5' | '45-10' | 'none'`, default `'25-5'`). The
+  "just 15 minutes" mode has no breaks.
+- The session is saved (`localStorage` `unstuck:focus`, wall clock) so it survives closing the
+  sheet, the popup or a new tab: pure `src/features/today/focusSession.ts` (+ tests):
+  `startSession(pieceKey, rhythm, nowMs)`, `pause`, `resume`, `phaseAt(session, nowMs)` →
+  `{ phase: 'work' | 'break', leftSec, workSec }`, `focusReminders(session, nowMs)`,
+  `readFocusSession()`, `clearFocusSession()`. Break time is never counted: the minutes field
+  pre-fills from `workSec`. Work time stops counting at 3 hours.
+- The view shows the phase ("Work" / "Break"), time left in it, and at each change one line
+  ("Break. 5 minutes." / "Back to it.") plus a notification when the page is hidden. Logging,
+  Done, Not today end the session.
+- While a session exists and its view is closed, a slim bar on the main page (and one line in
+  the popup): "<task> · <mm:ss> to break" (or "break, <mm:ss> left", or "paused") with "Open".
+
+### 5c. End-of-day recap
+- Pure `src/features/recap/recap.ts` (+ tests): `buildRecap(state, schedule, today)` →
+  what was finished today (count, minutes, up to 5 titles), what was pushed, and tomorrow (the
+  next day with work: planned minutes, first study time, first 3 items); `recapReminder(state,
+  schedule, now)` → a `Reminder | null` of kind `recap` at `Settings.recapTime` (default 20:30)
+  today, `url: '#/today?recap=1'`, only when `reminders.recap !== false`, the day is not ended,
+  the time has not passed, and something was planned or done today.
+- Shown as a sheet when "I'm done for today" is pressed and when the app opens with
+  `?recap=1`. Words are plain and never cheer for nothing: with nothing done it says so in one
+  neutral line and goes straight to tomorrow.
+- Setup > Reminders: switch "End-of-day recap" and its time.
+
+## 6. Changes after review (these replace the lines above where they differ)
+
+- **Failed-try ceiling.** The slot is reserved before the fetch and given back on success, so
+  requests sent at the same time cannot get past it. A request that is turned away with 429
+  leaves every count as it found it. Signed in: 20 failed tries a day per account, not counted
+  against the network. Not signed in: 40 a day per network. Its 429 body is
+  `{ error: 'limit', scope: 'failed' }` and the page says "Too many calendar links didn't work
+  today. Try again tomorrow, or upload the file." It never marks the free checks as used.
+- **Reasons.** `upstream` now means a 5xx answer or a network error only. Redirect problems are
+  `badredirect`; other 4xx answers are `badrequest`. Only `timeout` and `upstream` are retried,
+  once, and never by an automatic check. After an automatic check fails, the next automatic one
+  waits 6 hours unless the saved link changes.
+- **One notification per study time.** A tag that has been shown is remembered (extension:
+  `chrome.storage.local` key `reminders:fired`, kept 48 hours; website: in memory) and is not
+  shown again. A click reads its link from that record. A reminder up to 10 minutes late is
+  still shown once; later than that it is dropped. Falling-behind reminders keep the time they
+  were first seen so the stored queue does not change every minute.
+- **Focus timer.** The session stores what it is for (`chunk` id, or `homework` class and date)
+  and finds its piece by that, so reordering the day does not lose it. Logging the piece from
+  anywhere ends the session. Break reminders stop at the 3-hour cap. If the timer ran past
+  `max(planned x 2, planned + 30)`, "Minutes to log" starts at the planned minutes with the
+  line "The timer ran to <time>, longer than planned. Check the minutes." There is no
+  auto-pause: in the extension the timer is meant to run with every Unstuck tab closed.
+- **Free period.** The Setup switch is in Setup only, not in first-run setup. Undo puts the day
+  back exactly (a day that was using the usual week goes back to using it). A start time after
+  10:54pm is too late.
+- **Recap.** Opens only from the press of "I'm done for today" in that tab, or from the
+  notification link. After ending the day it also says "Moved to later: <time>." when work was
+  left.
+- **Owner.** The Setup row says "Owner account".
+- **Second review.** Canvas answers 400 to a feed link it no longer knows, so `badrequest` shows
+  the same "Canvas refused that link" message as `refused`. The extension's fired record is
+  only changed inside one serial queue; the website keeps its fired record in `sessionStorage`
+  (`unstuck:fired`) so a reload does not repeat a reminder. The focus session also ends when its
+  work is logged, finished or deleted from the task editor, All tasks or Earlier homework.
+  Free-period Undo only goes back to the usual week when nothing else about the day changed.

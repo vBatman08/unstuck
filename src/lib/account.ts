@@ -10,6 +10,8 @@ export interface Account {
   email: string
   supporterUntil: ISODate | null
   code: string
+  /** True for an owner account (set by the server from its OWNER_EMAILS list). */
+  owner?: boolean
 }
 
 export const ACCOUNT_KEY = 'unstuck:account'
@@ -59,7 +61,7 @@ export function parseAccount(v: unknown, fallbackToken?: string): Account | null
   if (typeof o.email !== 'string' || typeof o.code !== 'string') return null
   const until = o.supporterUntil
   if (until !== null && !(typeof until === 'string' && ISO_DATE.test(until))) return null
-  return { token, email: o.email, supporterUntil: until, code: o.code }
+  return { token, email: o.email, supporterUntil: until, code: o.code, ...(o.owner === true ? { owner: true } : {}) }
 }
 
 /** Read the saved session. Anything unreadable or malformed counts as signed out. */

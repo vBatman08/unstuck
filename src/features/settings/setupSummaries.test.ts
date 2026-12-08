@@ -35,6 +35,7 @@ describe('importSummary with tasks added by hand', () => {
 describe('supportSummary', () => {
   it('covers the three states', () => {
     expect(supportSummary('2027-12-03', true, true)).toBe('Supporter until Dec 3, 2027')
+    expect(supportSummary('2099-12-31', true, true, true)).toBe('Owner account')
     expect(supportSummary(null, true, false)).toBe('signed in')
     expect(supportSummary(null, false, false)).toBe('optional')
     expect(fmtLongDate('2027-01-15')).toBe('Jan 15, 2027')

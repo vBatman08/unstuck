@@ -4,7 +4,7 @@
 import { useState } from 'react'
 import type { ReactNode } from 'react'
 import { Upload } from 'lucide-react'
-import { FeedLimitError, type LimitScope, fetchFeed, relayAvailable } from '../../lib/fetchFeed'
+import { FeedLimitError, type LimitScope, cleanLink, fetchFeed, relayAvailable } from '../../lib/fetchFeed'
 import { Button, Disclosure, Stack, TextArea, TextInput } from '../../ui'
 import { FileButton } from './FileButton'
 import { LimitNote } from './LimitNote'
@@ -32,10 +32,15 @@ export function FeedSource({ line, linkLabel, fetchLabel, steps, onLoaded }: Fee
   const getLink = async () => {
     setError('')
     setLimited(null)
+    const link = cleanLink(url)
+    if (!link) {
+      setError("That doesn't look like a calendar link. Copy the full link and paste it again.")
+      return
+    }
     setLoading(true)
     try {
-      const text = await fetchFeed(url)
-      onLoaded(text, url.trim())
+      const text = await fetchFeed(link)
+      onLoaded(text, link)
     } catch (e) {
       if (e instanceof FeedLimitError) setLimited(e.scope)
       else setError(e instanceof Error ? e.message : "Couldn't load that link. Upload the file instead.")
@@ -52,13 +57,14 @@ export function FeedSource({ line, linkLabel, fetchLabel, steps, onLoaded }: Fee
       {relay ? (
         <form
           className="imp-linkform"
+          noValidate
           onSubmit={(e) => {
             e.preventDefault()
-            if (url.trim() && !loading) void getLink()
+            if (!loading) void getLink()
           }}
         >
           <TextInput label={linkLabel} hideLabel type="url" value={url} onChange={setUrl} placeholder={`${linkLabel}: https://`} autoComplete="off" spellCheck={false} />
-          <Button type="submit" disabled={!url.trim() || loading}>
+          <Button type="submit" disabled={loading}>
             {loading ? 'Loading...' : fetchLabel}
           </Button>
         </form>

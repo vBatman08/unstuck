@@ -1,11 +1,12 @@
 // Runs coach FixActions. Every change that can be undone offers Undo in a toast.
 import { useCallback } from 'react'
 import type { FixAction, ISODate } from '../../types'
-import { blocksForDate } from '../../engine/schedule'
+import { blocksForDate, computeSchedule } from '../../engine/schedule'
 import { dateOf, fmtMin } from '../../engine/time'
 import { navigate } from '../../lib/router'
 import { useNow, useStore } from '../../store'
 import { useToast } from '../../ui'
+import { clearMovedToday, setMovedToday, stillPlanned } from '../recap/moved'
 import { addedTimeText } from './fixes'
 
 const totalMin = (date: ISODate): number =>
@@ -66,9 +67,11 @@ export function useFixAction(): (action: FixAction) => void {
           navigate(`/today?focus=${encodeURIComponent(a.chunkId)}&min=${a.minutes}`)
           return
         case 'endDay':
+          setMovedToday(today, stillPlanned(computeSchedule(useStore.getState().state, now).days, today))
           act.endDay({ date: today })
+          navigate('/today?recap=1')
           toast.show('Today is closed. What was left moves to your next free time.', {
-            action: { label: 'Undo', onClick: () => act.resumeDay() },
+            action: { label: 'Undo', onClick: () => { clearMovedToday(); act.resumeDay() } },
           })
           return
         case 'openEarlierHomework':
@@ -76,6 +79,6 @@ export function useFixAction(): (action: FixAction) => void {
           return
       }
     },
-    [act, toast, today, addTime],
+    [act, toast, today, now, addTime],
   )
 }
