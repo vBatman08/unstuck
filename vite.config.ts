@@ -25,6 +25,7 @@ export function apiDev(googleClientId: string): Plugin {
     SESSION_SECRET: randomUUID() + randomUUID(),
     KOFI_VERIFICATION_TOKEN: 'dev-kofi-token',
     GOOGLE_CLIENT_ID: googleClientId,
+    OWNER_EMAILS: 'owner@example.com',
   }
   const store = createMemoryStore()
   const handler = async (req: IncomingMessage, res: ServerResponse, next: () => void) => {

@@ -1,9 +1,11 @@
-import type { Account, Store } from './types.ts'
+import type { Account, StoredPlan, Store } from './types.ts'
 
 export function createMemoryStore(): Store {
   const accounts = new Map<string, Account>()
   const donations = new Map<string, { email: string; date: string }>()
   const counters = new Map<string, number>()
+  const plans = new Map<string, StoredPlan>()
+  const links = new Map<string, { sub: string; exp: number }>()
   const ck = (key: string, day: string) => `${day}|${key}`
   return {
     async getAccount(sub) {
@@ -25,6 +27,8 @@ export function createMemoryStore(): Store {
     async deleteAccount(sub) {
       const a = accounts.get(sub)
       accounts.delete(sub)
+      plans.delete(sub)
+      for (const [h, l] of links) if (l.sub === sub) links.delete(h)
       if (a) for (const [id, d] of donations) if (d.email === a.email) donations.delete(id)
       for (const k of [...counters.keys()]) if (k.endsWith(`|a:${sub}`)) counters.delete(k)
     },
@@ -52,6 +56,29 @@ export function createMemoryStore(): Store {
     },
     async purgeCountersBefore(day) {
       for (const k of [...counters.keys()]) if (k.slice(0, k.indexOf('|')) < day) counters.delete(k)
+    },
+     async getPlan(sub) {
+      const p = plans.get(sub)
+      return p ? { ...p } : null
+    },
+    async putPlan(sub, base, data, updated) {
+      const cur = plans.get(sub)
+      if ((cur?.rev ?? 0) !== base) return null
+      plans.set(sub, { rev: base + 1, data, updated })
+      return base + 1
+    },
+    async deletePlan(sub) {
+      plans.delete(sub)
+    },
+    async createLink(sub, hash, exp, nowMs) {
+      for (const [h, l] of links) if (l.sub === sub || l.exp <= nowMs) links.delete(h)
+      links.set(hash, { sub, exp })
+    },
+    async claimLink(hash, nowMs) {
+      const l = links.get(hash)
+      if (!l) return null
+      links.delete(hash)
+      return l.exp > nowMs ? l.sub : null
     },
   }
 }

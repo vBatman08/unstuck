@@ -1089,3 +1089,99 @@ a per-section due date reads `Title (Section name) [course code]`.
   (`unstuck:fired`) so a reload does not repeat a reminder. The focus session also ends when its
   work is logged, finished or deleted from the task editor, All tasks or Earlier homework.
   Free-period Undo only goes back to the usual week when nothing else about the day changed.
+
+# Revision 9 — plan sync for the owner account, and the Mac notch app
+
+The Mac app is a fork of boringNotch (GPL-3.0) in its own repository, `~/unstuck-mac`; its spec is
+`UNSTUCK.md` there. This section covers what lives in THIS repository: the server, the website's
+sync, and the planning code the Mac app runs. User decisions (2026-12-14): sync is for the owner
+account only, everyone else's plan stays on their device; `src/engine/` is not changed.
+
+## 1. Server
+
+All under `/api`, JSON, `Authorization: Bearer <session>`. "Owner" = `isOwner`, checked on every call.
+Not signed in 401; signed in but not owner 403 `{error}`.
+
+- `GET /plan?since=<rev>` → `{rev, state}`; `{rev}` without `state` when `rev === since`;
+  `{rev: 0, state: null}` when nothing is stored.
+- `PUT /plan` `{base: number, state: object}` → `{rev}`. Stored only if the saved revision equals
+  `base` (0 = nothing saved yet), in one atomic statement; otherwise 409 `{rev, state}` with what is
+  saved. 400 when `state` is not an object with `schemaVersion: 1` and array `tasks`, `courses`,
+  `workLog`. 413 over 1,500,000 bytes. `feeds[].url` is removed before storing (secret links).
+- `DELETE /plan` → 204.
+- `POST /link` (owner) → `{code, expiresInSec: 600}`. 10 characters from `CODE_ALPHABET`, one live
+  code per account, only its SHA-256 is stored, single use.
+- `POST /link/claim` `{code}` (no session) → the same body as `/auth/google` (a new session). Code
+  is trimmed, upper-cased, dashes and spaces removed. Wrong, used or expired: 401. The account must
+  still be the owner. 30 tries a day per network (`l:<network hash>`), then 429.
+- Tables `plans (sub PRIMARY KEY, rev INTEGER, data TEXT, updated TEXT)` and `links (hash PRIMARY
+  KEY, sub TEXT, exp INTEGER)`. `deleteAccount` removes both. CORS allows PUT.
+- Nothing about a plan is ever logged or echoed in an error.
+- Dev stand-in: `OWNER_EMAILS` is `owner@example.com`; body limit 2 MB.
+
+## 2. Merging (`src/lib/plansync/merge.ts`, pure, shared with the Mac app)
+
+`mergePlans(base: AppState | null, local: AppState, remote: AppState): AppState` — three-way. With
+`base` null the result is `remote`, keeping the local-only fields.
+- A field changed on one side only takes that side. Changed on both: remote wins, except below.
+- Lists with ids (courses, tasks, a task's chunks, weeklyBlocks, busy, feeds, prepRules): matched by
+  id, each item merged the same way. Deleted on one side and unchanged on the other: deleted.
+  Deleted on one side and changed on the other: kept. Order: remote's, then local additions.
+- `dayBlocks`: per date. `ignoredUids`: added on either side stay.
+- `workLog`: minutes per (date, chunk or homework class) are a counter: remote + (local - base),
+  never below 0. If BOTH sides newly finished the same chunk or homework, take the larger instead of
+  adding. `chunk.loggedMin` is recomputed from the merged log; `done`/`doneOn` move together.
+- `homeworkDone`: per (date, class). `pushLog`: entries are a multiset with the same counter rule,
+  but two `rollover` entries for the same (date, item) are one entry. `lastRolloverDate`: the later.
+- Never synced, always the local value: `settings.theme`, `settings.supporter`, `feeds[].url`.
+- `syncPayload(state): AppState` removes those before upload. Merging is idempotent, and merging
+  with no local change gives exactly `remote` (plus local-only fields).
+
+## 3. Website sync (`src/lib/plansync/`)
+
+- Saved in `unstuck:plansync`: `{v: 1, on: true, sub: <email>, rev, base}`. Absent = off. Never on
+  in the extension (paused). Runs only while signed in as owner and the page is visible.
+- A change is uploaded 1 s after it settles; the server is asked for news every 5 s while visible
+  and at once on focus. One tab at a time (`navigator.locks`, if there). 409 → merge, retry, at most
+  3 times. Network trouble: try again on the next tick, never lose the local plan, say so quietly in
+  the card. 401/403: pause and say why.
+- Server has nothing although `rev > 0` (turned off elsewhere): turn off here, keep the plan.
+- Applying a merged plan goes through `normalizeState` and must not close open editors or lose text
+  being typed.
+- Setup row **"Mac app"** under Extras, shown only to the owner. States: off → one line on what it
+  does ("Your plan is saved on your Unstuck server so your Mac app and this page stay the same.") and
+  **"Connect my Mac"**: turns sync on, gets a code, opens `unstuck://link?code=<code>` and also shows
+  the code with "If nothing opened, type this code in the app. It works once, for 10 minutes.";
+  on → "On. Last synced <time>.", "Connect my Mac" again, **"Turn off and delete the copy on the
+  server"** (confirm). If the server already has a plan when this browser turns sync on, ask: "Use
+  the synced plan here" / "Replace it with this browser's plan", each saying what is lost.
+- Privacy page: one short section, shown only to a signed-in owner, saying what is stored, where and
+  how to delete it. The existing promise to everyone else stays true and unchanged.
+- Homework can now be partly logged (a `workLog` entry without `homeworkDone`, which the engine
+  already supports). `completeHomework` replaces that entry, so check-off on the website passes the
+  minutes already logged for that class and day plus the new ones; Undo restores the earlier ones.
+
+## 4. Planning code for the Mac app (`src/mac/core.ts` → `dist-mac/unstuck-core.js`)
+
+One self-contained classic script (no imports, no DOM, no network, no `crypto` needed) for
+JavaScriptCore: `npm run build:mac`. Sets `globalThis.UnstuckCore`. Every function takes and returns
+strings (JSON), never throws: on failure `{"error": "<short text>"}`. `now` is `YYYY-MM-DDTHH:mm`.
+- `normalize(state)` → `{state}`; `payload(state)` → `{state}`; `merge(baseOrNull, local, remote)`
+  → `{state}`; `same(a, b)` → `{same}` (payloads equal).
+- `view(state, now)` → `{date, ended, capacityMin, doneMin, plannedMin, study: {loggedMin, totalMin},
+  entries, nextKey, doneCount, blocks: [{id, start, end}]}`. Rollover is applied for display only and
+  never returned. `entries` is exactly the website's Today list after `groupHomework`:
+  `{type: 'piece', piece}` or `{type: 'group', key, classes, minutes, timeLabel?, pieces}`.
+  Piece: `{key, target, title, courseName?, color?: {bg, fg}, minutes, partial, start?, end?,
+  timeLabel?, lengthLabel, dueLabel?, late}`; `target` is the `SessionTarget` of Revision 8;
+  title and labels are the website's own (`pieceRowTitle`, `pieceMeta`); colours are the website's
+  course palette (light theme).
+- `resolve(state, now, target)` → `{piece}` or `{piece: null}` (gone or done).
+- `checkOff(state, now, keys)` → `{state, undo, message}`: same result as ticking those rows on the
+  website. `undo(state, undoToken)` → `{state}`: reverses only that action, also after a merge.
+- `finish(state, now, target, minutes)` → `{state, undo, message}`: log the minutes and finish.
+- `notFinished(state, now, target, minutes, extendMin)` → `{state, loggedMin, carryMin, message}`.
+  Chunk: log the minutes; then if `extendMin > 0` make at least that much remain (`needMoreTime`)
+  and, if it no longer fits today, add it to today (`quickAddTime`); if 0, leave at least 10m.
+  Homework: log what leaves at least 5m open for today (or `extendMin`), return the rest as
+  `carryMin`; the app adds it when the homework is finished.

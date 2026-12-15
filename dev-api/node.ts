@@ -15,7 +15,7 @@ export async function toRequest(req: IncomingMessage): Promise<Request> {
     let size = 0
     for await (const c of req) {
       size += (c as Buffer).length
-      if (size > 256 * 1024) break
+      if (size > 2 * 1024 * 1024) break
       chunks.push(c as Buffer)
     }
     body = Buffer.concat(chunks)

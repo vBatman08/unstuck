@@ -7,7 +7,7 @@ export function withCors(res: Response, request: Request, allowed: string | unde
     headers.set('Access-Control-Allow-Origin', origin)
     headers.set('Vary', 'Origin')
     if (request.method === 'OPTIONS') {
-      headers.set('Access-Control-Allow-Methods', 'GET, POST, DELETE, OPTIONS')
+      headers.set('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS')
       headers.set('Access-Control-Allow-Headers', 'Authorization, Content-Type, X-Unstuck-Device')
       headers.set('Access-Control-Max-Age', '86400')
     }

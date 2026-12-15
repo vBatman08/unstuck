@@ -518,3 +518,185 @@ describe('owner account', () => {
     }
   })
 })
+
+describe('plan sync and link codes', () => {
+  const owners = { OWNER_EMAILS: 'boss@example.com' }
+  const goodState = (extra: Record<string, unknown> = {}) => ({ schemaVersion: 1, tasks: [], courses: [], workLog: [], ...extra })
+  const put = (base: unknown, state: unknown, token?: string, headers: Record<string, string> = {}): RequestInit => ({
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}), ...headers },
+    body: JSON.stringify({ base, state }),
+  })
+  const auth = (token: string, method = 'GET'): RequestInit => ({ method, headers: { Authorization: `Bearer ${token}` } })
+  const owner = async (t: ReturnType<typeof setup>) => (await createSessionFor(t.env, t.store, t.full, { sub: 'o1', email: 'boss@example.com' })).token
+
+  it('401 without a session, 403 for a non-owner, and 403 once the owner is removed', async () => {
+    const t = setup(owners)
+    for (const [path, init] of [['/api/plan', {}], ['/api/plan', put(0, goodState())], ['/api/plan', { method: 'DELETE' }], ['/api/link', { method: 'POST' }]] as const) {
+      expect((await t.call(path, init)).status).toBe(401)
+    }
+    const kid = (await createSessionFor(t.env, t.store, t.full, { sub: 'u1', email: 'kid@x.com' })).token
+    expect((await t.call('/api/plan', auth(kid))).status).toBe(403)
+    expect((await t.call('/api/plan', put(0, goodState(), kid))).status).toBe(403)
+    expect((await t.call('/api/link', auth(kid, 'POST'))).status).toBe(403)
+    const tok = await owner(t)
+    expect((await t.call('/api/plan', auth(tok))).status).toBe(200)
+    t.env.OWNER_EMAILS = ''
+    expect((await t.call('/api/plan', auth(tok))).status).toBe(403)
+  })
+
+  it('first save, read, since, stale base, delete', async () => {
+    const t = setup(owners)
+    const tok = await owner(t)
+    expect(await (await t.call('/api/plan', auth(tok))).json()).toEqual({ rev: 0, state: null })
+    const s1 = goodState({ marker: 1 })
+    const r1 = await t.call('/api/plan', put(0, s1, tok))
+    expect(await r1.json()).toEqual({ rev: 1 })
+    expect(await (await t.call('/api/plan', auth(tok))).json()).toEqual({ rev: 1, state: s1 })
+    expect(await (await t.call('/api/plan?since=1', auth(tok))).json()).toEqual({ rev: 1 })
+    expect(await (await t.call('/api/plan?since=0', auth(tok))).json()).toEqual({ rev: 1, state: s1 })
+    // stale base: 0 again, and a base that is ahead
+    const stale = await t.call('/api/plan', put(0, goodState({ marker: 2 }), tok))
+    expect(stale.status).toBe(409)
+    expect(await stale.json()).toEqual({ rev: 1, state: s1 })
+    expect((await t.call('/api/plan', put(5, goodState(), tok))).status).toBe(409)
+    expect(await (await t.call('/api/plan', put(1, goodState({ marker: 3 }), tok))).json()).toEqual({ rev: 2 })
+    expect((await t.call('/api/plan', auth(tok, 'DELETE'))).status).toBe(204)
+    expect(await (await t.call('/api/plan', auth(tok))).json()).toEqual({ rev: 0, state: null })
+    expect((await t.call('/api/plan', put(1, goodState(), tok))).status).toBe(409)
+    expect(await (await t.call('/api/plan', put(0, goodState(), tok))).json()).toEqual({ rev: 1 })
+  })
+
+  it('two saves at once with the same base: exactly one wins', async () => {
+    const t = setup(owners)
+    const tok = await owner(t)
+    const rs = await Promise.all([t.call('/api/plan', put(0, goodState({ a: 1 }), tok)), t.call('/api/plan', put(0, goodState({ a: 2 }), tok))])
+    expect(rs.map((r) => r.status).sort()).toEqual([200, 409])
+    await t.call('/api/plan', put(0, goodState(), tok)) // already 409
+    const rs2 = await Promise.all([t.call('/api/plan', put(1, goodState({ b: 1 }), tok)), t.call('/api/plan', put(1, goodState({ b: 2 }), tok))])
+    expect(rs2.map((r) => r.status).sort()).toEqual([200, 409])
+    expect((await (await t.call('/api/plan', auth(tok))).json()).rev).toBe(2)
+  })
+
+  it('refuses bad shapes and bases (400) and oversize plans (413) without echoing content', async () => {
+    const t = setup(owners)
+    const tok = await owner(t)
+    const bad = [
+      put(0, null, tok), put(0, [], tok), put(0, { ...goodState(), schemaVersion: 2 }, tok), put(0, { schemaVersion: 1, tasks: [], courses: [] }, tok),
+      put(0, { ...goodState(), tasks: {} }, tok), put('0', goodState(), tok), put(-1, goodState(), tok), put(1.5, goodState(), tok), put(undefined, goodState(), tok),
+      { method: 'PUT', headers: { Authorization: `Bearer ${tok}` }, body: 'not json SECRET-PLAN-TEXT' },
+    ]
+    for (const init of bad) {
+      const r = await t.call('/api/plan', init)
+      expect(r.status).toBe(400)
+      expect(await r.text()).not.toContain('SECRET')
+    }
+    const big = goodState({ pad: 'x'.repeat(1_500_000) })
+    expect((await t.call('/api/plan', put(0, big, tok))).status).toBe(413)
+    // multibyte: 600,000 three-byte characters is 1.8 MB of UTF-8 but only 600,000 characters
+    expect((await t.call('/api/plan', put(0, goodState({ pad: '€'.repeat(600_000) }), tok))).status).toBe(413)
+    // early refusal on Content-Length alone
+    expect((await t.call('/api/plan', put(0, goodState(), tok, { 'Content-Length': '1500001' }))).status).toBe(413)
+    expect((await t.call('/api/plan', put(0, goodState({ pad: 'x'.repeat(1_000_000) }), tok))).status).toBe(200)
+  })
+
+  it('removes feed urls before storing', async () => {
+    const t = setup(owners)
+    const tok = await owner(t)
+    await t.call('/api/plan', put(0, goodState({ feeds: [{ id: 'f1', url: 'https://secret.example/feed.ics', name: 'Canvas' }] }), tok))
+    const got = await (await t.call('/api/plan', auth(tok))).json()
+    expect(got.state.feeds).toEqual([{ id: 'f1', name: 'Canvas' }])
+    expect(JSON.stringify((await t.store.getPlan('o1'))?.data)).not.toContain('secret.example')
+  })
+
+  const IP = { 'CF-Connecting-IP': '5.6.7.8' }
+  const claim = (t: ReturnType<typeof setup>, code: string, headers: Record<string, string> = IP) => t.call('/api/link/claim', post({ code }, headers))
+  const newCode = async (t: ReturnType<typeof setup>, tok: string) => (await (await t.call('/api/link', auth(tok, 'POST'))).json()) as { code: string; expiresInSec: number }
+
+  it('creates a code, claims it once with the same answer as sign-in, and stores only a hash', async () => {
+    const t = setup(owners)
+    const tok = await owner(t)
+    const { code, expiresInSec } = await newCode(t, tok)
+    expect(expiresInSec).toBe(600)
+    expect(code).toMatch(/^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{10}$/)
+    const r = await claim(t, ` ${code.slice(0, 5).toLowerCase()}-${code.slice(5)} `)
+    expect(r.status).toBe(200)
+    const s = await r.json()
+    expect(s).toMatchObject({ email: 'boss@example.com', owner: true, supporterUntil: '2099-12-31' })
+    expect(Object.keys(s).sort()).toEqual(['code', 'email', 'owner', 'supporterUntil', 'token'])
+    const me = await t.call('/api/plan', auth(s.token))
+    expect(me.status).toBe(200)
+    const again = await claim(t, code)
+    expect(again.status).toBe(401)
+    expect(await sha(code)).not.toBe(code)
+    expect(await t.store.claimLink(code, NOW)).toBeNull()
+  })
+  const sha = async (x: string) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(x)))].map((b) => b.toString(16).padStart(2, '0')).join('')
+
+  it('wrong, used and expired codes all look the same', async () => {
+    const t = setup(owners)
+    const tok = await owner(t)
+    const a = await newCode(t, tok)
+    t.clock.now += 600_001
+    const expired = await claim(t, a.code)
+    const wrong = await claim(t, 'ZZZZZZZZZZ')
+    const b = await newCode(t, tok)
+    await claim(t, b.code)
+    const used = await claim(t, b.code)
+    for (const r of [expired, wrong, used]) expect(r.status).toBe(401)
+    const bodies = await Promise.all([expired, wrong, used].map((r) => r.text()))
+    expect(new Set(bodies).size).toBe(1)
+  })
+
+  it('a newer code replaces the older one, and expired rows are cleaned', async () => {
+    const t = setup(owners)
+    const tok = await owner(t)
+    const a = await newCode(t, tok)
+    const b = await newCode(t, tok)
+    expect((await claim(t, a.code)).status).toBe(401)
+    expect((await claim(t, b.code)).status).toBe(200)
+    const c = await newCode(t, tok)
+    t.clock.now += 700_000
+    await newCode(t, tok) // cleans the expired one
+    expect(await t.store.claimLink(await sha(c.code), t.clock.now - 700_000)).toBeNull()
+  })
+
+  it('counts every try per network: 30 a day, then 429, even for a good code', async () => {
+    const t = setup(owners)
+    const tok = await owner(t)
+    for (let i = 0; i < 30; i++) expect((await claim(t, 'AAAAAAAAAA')).status).toBe(401)
+    const { code } = await newCode(t, tok)
+    expect((await claim(t, code)).status).toBe(429)
+    expect((await claim(t, code, { 'CF-Connecting-IP': '9.9.9.9' })).status).toBe(200) // another network is fine
+    t.clock.now += 86_400_000
+    expect((await claim(t, 'AAAAAAAAAA')).status).toBe(401) // new day
+  })
+
+  it('refuses a claim when the owner was removed first, or the account is gone', async () => {
+    const t = setup(owners)
+    const tok = await owner(t)
+    const a = await newCode(t, tok)
+    t.env.OWNER_EMAILS = ''
+    expect((await claim(t, a.code)).status).toBe(401)
+    t.env.OWNER_EMAILS = 'boss@example.com'
+    const b = await newCode(t, tok)
+    await t.store.deleteAccount('o1')
+    expect((await claim(t, b.code)).status).toBe(401)
+  })
+
+  it('deleting the account clears the plan and link codes', async () => {
+    const t = setup(owners)
+    const tok = await owner(t)
+    await t.call('/api/plan', put(0, goodState(), tok))
+    const { code } = await newCode(t, tok)
+    expect((await t.call('/api/me', auth(tok, 'DELETE'))).status).toBe(204)
+    expect(await t.store.getPlan('o1')).toBeNull()
+    expect(await t.store.claimLink(await sha(code), NOW)).toBeNull()
+  })
+
+  it('CORS preflight allows PUT', async () => {
+    const t = setup(owners)
+    const r = await t.call('/api/plan', { method: 'OPTIONS', headers: { Origin: 'https://vbatman08.github.io' } })
+    expect(r.headers.get('Access-Control-Allow-Methods')).toContain('PUT')
+  })
+})

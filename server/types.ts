@@ -53,6 +53,21 @@ export interface Store {
   decrementCount(key: string, day: string): Promise<void>
   /** Deletes counter rows for days before `day`. */
   purgeCountersBefore(day: string): Promise<void>
+  /** The saved plan (data is the stored JSON text), or null. */
+  getPlan(sub: string): Promise<StoredPlan | null>
+  /** Atomic compare-and-set: stores only if the saved revision equals `base` (0 = nothing saved). Returns the new revision, or null when the base was stale. */
+  putPlan(sub: string, base: number, data: string, updated: string): Promise<number | null>
+  deletePlan(sub: string): Promise<void>
+  /** Makes `hash` the account's only live link code (replacing any earlier one) and drops expired rows. `exp` is epoch ms. */
+  createLink(sub: string, hash: string, exp: number, nowMs: number): Promise<void>
+  /** Atomically deletes the code if it exists and has not expired; returns its account, or null. */
+  claimLink(hash: string, nowMs: number): Promise<string | null>
+}
+
+export interface StoredPlan {
+  rev: number
+  data: string
+  updated: string
 }
 
 export interface GoogleKeys {

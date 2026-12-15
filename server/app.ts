@@ -64,6 +64,11 @@ export async function createSessionFor(
     await store.setEmail(account.sub, email)
     account = { ...account, email }
   }
+  return sessionFor(env, store, deps, account)
+}
+
+/** The answer for a new session of an existing account (same shape for Google sign-in and a claimed link code). */
+async function sessionFor(env: Env, store: Store, deps: Deps, account: Account): Promise<SessionInfo> {
   return {
     token: await signToken(env.SESSION_SECRET ?? '', account.sub, deps.now()),
     email: account.email,
@@ -71,6 +76,33 @@ export async function createSessionFor(
     code: account.code,
     ...(isOwner(env, account.email) ? { owner: true as const } : {}),
   }
+}
+
+const MAX_PLAN = 1_500_000
+const LINK_TTL_SEC = 600
+const LINK_TRIES_PER_DAY = 30
+
+const sha256Hex = async (text: string): Promise<string> =>
+  [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)))].map((b) => b.toString(16).padStart(2, '0')).join('')
+
+function makeLinkCode(deps: Deps): string {
+  let out = ''
+  while (out.length < 10) {
+    for (const b of deps.randomBytes(16)) {
+      if (b < 248 && out.length < 10) out += CODE_ALPHABET[b % 31]
+    }
+  }
+  return out
+}
+
+const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
+
+/** Read a body as bytes; null when it is over the limit (refused early on Content-Length when sent). */
+async function readBytes(request: Request, max: number): Promise<Uint8Array | null> {
+  const len = request.headers.get('Content-Length')
+  if (len !== null && /^\d+$/.test(len) && Number(len) > max) return null
+  const buf = new Uint8Array(await request.arrayBuffer())
+  return buf.byteLength > max ? null : buf
 }
 
 async function readText(request: Request): Promise<string | null> {
@@ -163,7 +195,7 @@ async function route(request: Request, env: Env, store: Store | null, deps: Deps
     })
   }
 
-  if (path === '/api/auth/google' || path === '/api/me' || path === '/api/kofi') {
+  if (path === '/api/auth/google' || path === '/api/me' || path === '/api/kofi' || path === '/api/plan' || path === '/api/link' || path === '/api/link/claim') {
     if (!accountsReady) return fail(503, 'Accounts are not set up on this server.')
   }
   const st = store as Store
@@ -192,6 +224,81 @@ async function route(request: Request, env: Env, store: Store | null, deps: Deps
       return new Response(null, { status: 204 })
     }
     return json(200, { email: account.email, supporterUntil: await supporterUntil(st, account.email, env), code: account.code, ...(isOwner(env, account.email) ? { owner: true } : {}) })
+  }
+
+  if (path === '/api/plan' || path === '/api/link') {
+    const allowed = path === '/api/plan' ? ['GET', 'PUT', 'DELETE'] : ['POST']
+    if (!allowed.includes(method)) return fail(405, `Use ${allowed.join(', ')}.`)
+    const account = await authed(request, env, st, deps)
+    if (!account) return fail(401, 'Not signed in.')
+    if (!isOwner(env, account.email)) return fail(403, 'Not available for this account.')
+
+    if (path === '/api/link') {
+      const code = makeLinkCode(deps)
+      const now = deps.now()
+      await st.createLink(account.sub, await sha256Hex(code), now + LINK_TTL_SEC * 1000, now)
+      return json(200, { code, expiresInSec: LINK_TTL_SEC })
+    }
+    if (method === 'DELETE') {
+      await st.deletePlan(account.sub)
+      return new Response(null, { status: 204 })
+    }
+    if (method === 'GET') {
+      const sinceRaw = new URL(request.url).searchParams.get('since')
+      const since = sinceRaw !== null && /^\d{1,15}$/.test(sinceRaw) ? Number(sinceRaw) : null
+      const p = await st.getPlan(account.sub)
+      if (!p) return json(200, { rev: 0, state: null })
+      if (p.rev === since) return json(200, { rev: p.rev })
+      return json(200, { rev: p.rev, state: JSON.parse(p.data) })
+    }
+    // PUT
+    const bytes = await readBytes(request, MAX_PLAN)
+    if (!bytes) return fail(413, 'Plan is too large.')
+    let body: unknown
+    try {
+      body = JSON.parse(new TextDecoder().decode(bytes))
+    } catch {
+      return fail(400, 'Bad plan.')
+    }
+    const state = isObj(body) ? body.state : null
+    const base = isObj(body) ? body.base : null
+    if (typeof base !== 'number' || !Number.isSafeInteger(base) || base < 0) return fail(400, 'Bad plan.')
+    if (!isObj(state) || state.schemaVersion !== 1 || !Array.isArray(state.tasks) || !Array.isArray(state.courses) || !Array.isArray(state.workLog)) {
+      return fail(400, 'Bad plan.')
+    }
+    if (Array.isArray(state.feeds)) {
+      for (const f of state.feeds) if (isObj(f)) delete f.url // secret calendar links never leave the device
+    }
+    const rev = await st.putPlan(account.sub, base, JSON.stringify(state), new Date(deps.now()).toISOString())
+    if (rev === null) {
+      const p = await st.getPlan(account.sub)
+      return json(409, p ? { rev: p.rev, state: JSON.parse(p.data) } : { rev: 0, state: null })
+    }
+    return json(200, { rev })
+  }
+
+  if (path === '/api/link/claim') {
+    if (method !== 'POST') return fail(405, 'Use POST.')
+    const now = deps.now()
+    // Every try is counted against the network first, right or wrong.
+    const ip = normaliseIp(request.headers.get('CF-Connecting-IP') ?? 'unknown')
+    const key = `l:${await hashIp(env.SESSION_SECRET ?? '', ip)}`
+    if ((await bump(st, key, now)) > LINK_TRIES_PER_DAY) return json(429, { error: 'limit' })
+    await purgeOld(st, now)
+    let raw: unknown
+    try {
+      raw = ((await request.json()) as { code?: unknown })?.code
+    } catch {
+      raw = null
+    }
+    const wrong = () => fail(401, 'That code did not work.')
+    if (typeof raw !== 'string' || raw.length > 64) return wrong()
+    const code = raw.trim().toUpperCase().replace(/[-\s]/g, '')
+    if (code.length !== 10) return wrong()
+    const sub = await st.claimLink(await sha256Hex(code), now)
+    const account = sub ? await st.getAccount(sub) : null
+    if (!account || !isOwner(env, account.email)) return wrong()
+    return json(200, await sessionFor(env, st, deps, account))
   }
 
   if (path === '/api/kofi') {
