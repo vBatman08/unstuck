@@ -12,7 +12,8 @@ function init(db: D1Database): Promise<void> {
         db.prepare('CREATE TABLE IF NOT EXISTS donations (txid TEXT PRIMARY KEY, email TEXT NOT NULL, date TEXT NOT NULL)'),
         db.prepare('CREATE INDEX IF NOT EXISTS donations_email ON donations (email)'),
         db.prepare('CREATE TABLE IF NOT EXISTS counters (key TEXT NOT NULL, day TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (key, day))'),
-        db.prepare('CREATE TABLE IF NOT EXISTS plans (sub TEXT PRIMARY KEY, rev INTEGER NOT NULL, data TEXT NOT NULL, updated TEXT NOT NULL)'),
+        db.prepare('DROP TABLE IF EXISTS plans'), // the first, empty version of the table
+        db.prepare("CREATE TABLE IF NOT EXISTS plan_sync (sub TEXT PRIMARY KEY, rev INTEGER NOT NULL, data TEXT NOT NULL, updated TEXT NOT NULL, puts TEXT NOT NULL DEFAULT '{}')"),
         db.prepare('CREATE TABLE IF NOT EXISTS links (hash TEXT PRIMARY KEY, sub TEXT NOT NULL, exp INTEGER NOT NULL)'),
       ])
       .then(() => undefined)
@@ -52,7 +53,7 @@ export function createD1Store(db: D1Database): Store {
       const stmts = [
         db.prepare('DELETE FROM counters WHERE key = ?').bind(`a:${sub}`),
         db.prepare('DELETE FROM accounts WHERE sub = ?').bind(sub),
-        db.prepare('DELETE FROM plans WHERE sub = ?').bind(sub),
+        db.prepare('DELETE FROM plan_sync WHERE sub = ?').bind(sub),
         db.prepare('DELETE FROM links WHERE sub = ?').bind(sub),
       ]
       if (a) stmts.unshift(db.prepare('DELETE FROM donations WHERE email = ?').bind(a.email))
@@ -82,19 +83,35 @@ export function createD1Store(db: D1Database): Store {
     async purgeCountersBefore(day) {
       await (await q('DELETE FROM counters WHERE day < ?', day)).run()
     },
-     async getPlan(sub) {
-      return (await (await q('SELECT rev, data, updated FROM plans WHERE sub = ?', sub)).first<StoredPlan>()) ?? null
+     async getPlan(sub, client) {
+      // The path is bound, never spliced in; a client id that is not [a-z0-9-] gets no answer.
+      const path = client !== undefined && /^[a-z0-9-]{8,40}$/.test(client) ? `$."${client}"` : null
+      return (
+        (await (await q('SELECT rev, data, updated, CASE WHEN ? IS NULL THEN NULL ELSE json_extract(puts, ?) END AS lastPut FROM plan_sync WHERE sub = ?', path, path, sub)).first<StoredPlan>()) ?? null
+      )
     },
-    async putPlan(sub, base, data, updated) {
+    async putPlan(sub, base, data, updated, client, put, nowMs) {
       // One statement each way, decided by rows changed. Never read first, so two writers cannot both win.
+      // The saving client always moves to the end of `puts`, so past 8,000 characters the 20 most recent other clients stay.
+      // The note "this client's last accepted upload" is written by the same statement. `client` is validated by the caller; the JSON path is still a bound value.
+      const path = `$."${client}"`
       const r =
         base === 0
-          ? await (await q('INSERT INTO plans (sub, rev, data, updated) VALUES (?, 1, ?, ?) ON CONFLICT (sub) DO NOTHING', sub, data, updated)).run()
-          : await (await q('UPDATE plans SET rev = rev + 1, data = ?, updated = ? WHERE sub = ? AND rev = ?', data, updated, sub, base)).run()
-      return (r.meta?.changes ?? 0) > 0 ? base + 1 : null
+          ? await (
+              await q('INSERT INTO plan_sync (sub, rev, data, updated, puts) VALUES (?, ?, ?, ?, json_object(?, ?)) ON CONFLICT (sub) DO NOTHING', sub, nowMs, data, updated, client, put)
+            ).run()
+          : await (
+              await q(
+                'UPDATE plan_sync SET rev = rev + 1, data = ?, updated = ?, puts = json_set(CASE WHEN length(puts) > 8000 THEN ' +
+                  '(SELECT json_group_object(key, value) FROM (SELECT key, value FROM (SELECT key, value, id FROM json_each(plan_sync.puts) WHERE key <> ? ORDER BY id DESC LIMIT 20) ORDER BY id)) ' +
+                  'ELSE json_remove(puts, ?) END, ?, ?) WHERE sub = ? AND rev = ?',
+                data, updated, client, path, path, put, sub, base,
+              )
+            ).run()
+      return (r.meta?.changes ?? 0) > 0 ? (base === 0 ? nowMs : base + 1) : null
     },
     async deletePlan(sub) {
-      await (await q('DELETE FROM plans WHERE sub = ?', sub)).run()
+      await (await q('DELETE FROM plan_sync WHERE sub = ?', sub)).run()
     },
     async createLink(sub, hash, exp, nowMs) {
       await init(db)

@@ -1,11 +1,12 @@
 // Homework from earlier days that was never checked off. Opens itself when the route says ?earlier=1.
 import { useEffect, useRef, useState } from 'react'
-import type { UncheckedHomework } from '../../types'
+import type { AppState, UncheckedHomework } from '../../types'
 import { fmtDate, fmtMin } from '../../engine/time'
 import { navigate } from '../../lib/router'
 import { useStore } from '../../store'
 import { Button, Disclosure, useToast } from '../../ui'
 import { ItemRow } from '../items/ItemRow'
+import { homeworkMinutesToLog, restoreHomework } from '../items/pieces'
 import { endTimerForHomework } from './sessionTarget'
 
 export function EarlierHomework({ items, forceOpen }: { items: UncheckedHomework[]; forceOpen: boolean }) {
@@ -34,7 +35,8 @@ export function EarlierHomework({ items, forceOpen }: { items: UncheckedHomework
         <ul className="it-rows" aria-label="Earlier, unchecked homework">
           {items.map((h) => {
             const course = courses.find((c) => c.id === h.courseId)
-            const undo = () => act.undoWork({ date: h.date, homeworkCourseId: h.courseId })
+            // Undo puts back exactly what this class and day had before (a partly logged day keeps its minutes).
+            const undoTo = (before: AppState, after: AppState) => () => act.replaceAll(restoreHomework(useStore.getState().state, before, after, h.courseId, h.date))
             return (
               <ItemRow
                 key={`${h.date}|${h.courseId}`}
@@ -49,8 +51,9 @@ export function EarlierHomework({ items, forceOpen }: { items: UncheckedHomework
                       aria-label={`Done: ${course?.name ?? ''} homework from ${fmtDate(h.date)}`}
                       onClick={() => {
                         endTimerForHomework(h.courseId, h.date)
-                        act.completeHomework({ courseId: h.courseId, date: h.date, minutes: h.minutes })
-                        toast.show(`Checked off ${course?.name ?? 'homework'} from ${fmtDate(h.date)}.`, { action: { label: 'Undo', onClick: undo } })
+                        const before = useStore.getState().state
+                        act.completeHomework({ courseId: h.courseId, date: h.date, minutes: homeworkMinutesToLog(before, h.courseId, h.date, h.minutes) })
+                        toast.show(`Checked off ${course?.name ?? 'homework'} from ${fmtDate(h.date)}.`, { action: { label: 'Undo', onClick: undoTo(before, useStore.getState().state) } })
                       }}
                     >
                       Done
@@ -60,8 +63,9 @@ export function EarlierHomework({ items, forceOpen }: { items: UncheckedHomework
                       variant="ghost"
                       aria-label={`Nothing assigned: ${course?.name ?? ''} homework from ${fmtDate(h.date)}`}
                       onClick={() => {
+                        const before = useStore.getState().state
                         act.noHomework({ courseId: h.courseId, date: h.date })
-                        toast.show(`Marked ${course?.name ?? 'homework'} from ${fmtDate(h.date)} as nothing assigned.`, { action: { label: 'Undo', onClick: undo } })
+                        toast.show(`Marked ${course?.name ?? 'homework'} from ${fmtDate(h.date)} as nothing assigned.`, { action: { label: 'Undo', onClick: undoTo(before, useStore.getState().state) } })
                       }}
                     >
                       Nothing assigned

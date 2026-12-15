@@ -46,3 +46,28 @@ export function fmtLongDate(iso: string): string {
   const [y, m, d] = iso.split('-').map(Number)
   return `${MONTHS[m - 1]} ${d}, ${y}`
 }
+
+/** "Mac app" row, closed: off, or on (with what is wrong, if anything). */
+export function macSummary(on: boolean, phase: 'off' | 'idle' | 'syncing' | 'offline' | 'paused'): string {
+  if (!on) return 'off'
+  if (phase === 'paused') return 'on · paused'
+  if (phase === 'offline') return 'on · offline'
+  return 'on'
+}
+
+/** "just now", "5 minutes ago", or the clock time, for "Last synced ...". */
+export function syncedAgo(at: number, now: number): string {
+  const sec = Math.max(0, Math.round((now - at) / 1000))
+  if (sec < 45) return 'just now'
+  if (sec < 3600) {
+    const m = Math.max(1, Math.round(sec / 60))
+    return `${m} ${m === 1 ? 'minute' : 'minutes'} ago`
+  }
+  const d = new Date(at)
+  return fmtClock(`${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`)
+}
+
+/** The card's state line when sync is on. */
+export function macStateLine(lastSyncedAt: number | null, now: number): string {
+  return lastSyncedAt === null ? 'On. Checking now.' : `On. Last synced ${syncedAgo(lastSyncedAt, now)}.`
+}

@@ -2,6 +2,7 @@
 // plain terms the UI can show. No React, no clock reads: the caller passes `now`.
 import type { Allocation, AppState, Chunk, ClockTime, ISODate, ISODateTime, PlannedBlock, Task } from '../../types'
 import { clockToMin, dateOf, fmtClock, fmtDate, fmtMin, minToClock, timeOf } from '../../engine/time'
+import { homeworkLoggedMin } from '../../lib/plansync/homework'
 
 export interface Piece {
   /** Unique within one list. */
@@ -177,6 +178,99 @@ export function planCheckOffAll(pieces: Piece[], today: ISODate): { courseId: st
     else map.set(key, { courseId: plan.courseId, date: plan.date, minutes: plan.minutes })
   }
   return [...map.values()]
+}
+
+/**
+ * Minutes to hand to completeHomework. The engine replaces a class-and-day's log entry, so a partly logged day
+ * (an entry without a check-off) passes what is already logged plus the new minutes.
+ */
+export function homeworkMinutesToLog(state: AppState, courseId: string, date: ISODate, newMin: number): number {
+  return homeworkLoggedMin(state, courseId, date) + Math.max(0, Math.round(newMin))
+}
+
+const hwLog = (courseId: string, date: ISODate) => (w: { homeworkCourseId?: string; date: ISODate }) => w.homeworkCourseId === courseId && w.date === date
+const hwPush = (courseId: string, date: ISODate) => (e: { homeworkCourseId?: string; date: ISODate; reason: string }) => hwLog(courseId, date)(e) && e.reason === 'manual'
+const hwTotal = (s: AppState, courseId: string, date: ISODate): number => s.workLog.filter(hwLog(courseId, date)).reduce((n, w) => n + w.minutes, 0)
+
+/** What one class-and-day's homework looks like in a state, as text (to tell whether it is still how an action left it). */
+function hwShape(s: AppState, courseId: string, date: ISODate): string {
+  return JSON.stringify([
+    s.workLog.filter(hwLog(courseId, date)).map((w) => w.minutes),
+    s.homeworkDone.filter((h) => h.courseId === courseId && h.date === date).map((h) => h.loggedMin),
+    s.pushLog.filter(hwPush(courseId, date)).map((e) => e.minutes),
+  ])
+}
+
+/** Take `minutes` off the newest log entries first. Entries that reach 0 go. */
+function takeOff<T extends { minutes: number }>(log: T[], matches: (w: T) => boolean, minutes: number): T[] {
+  let left = minutes
+  const out = [...log]
+  for (let i = out.length - 1; i >= 0 && left > 0; i--) {
+    if (!matches(out[i])) continue
+    const cut = Math.min(left, out[i].minutes)
+    left -= cut
+    if (out[i].minutes - cut <= 0) out.splice(i, 1)
+    else out[i] = { ...out[i], minutes: out[i].minutes - cut }
+  }
+  return out
+}
+
+/**
+ * Undo for a homework action (check off, nothing assigned, move back). `before` and `after` are the plan just before and
+ * just after the action. If this class and day still look the way the action left them, the earlier entries come back.
+ * If something else has changed them since (minutes merged in from another device), only what the action itself added is
+ * taken back (or, for an action that removed minutes, put back).
+ */
+export function restoreHomework(cur: AppState, before: AppState, after: AppState, courseId: string, date: ISODate): AppState {
+  const log = hwLog(courseId, date)
+  const push = hwPush(courseId, date)
+  const mine = (h: { courseId: string; date: ISODate }) => h.courseId === courseId && h.date === date
+  if (hwShape(cur, courseId, date) === hwShape(after, courseId, date)) {
+    return {
+      ...cur,
+      workLog: [...cur.workLog.filter((w) => !log(w)), ...before.workLog.filter(log)],
+      homeworkDone: [...cur.homeworkDone.filter((h) => !mine(h)), ...before.homeworkDone.filter(mine)],
+      pushLog: [...cur.pushLog.filter((e) => !push(e)), ...before.pushLog.filter(push)],
+    }
+  }
+  const delta = hwTotal(after, courseId, date) - hwTotal(before, courseId, date)
+  const workLog = delta > 0 ? takeOff(cur.workLog, log, delta) : delta < 0 ? [...cur.workLog, { date, minutes: -delta, homeworkCourseId: courseId }] : cur.workLog
+  const beforeDone = before.homeworkDone.filter(mine)
+  const curDone = cur.homeworkDone.filter(mine)
+  return {
+    ...cur,
+    workLog,
+    homeworkDone: [...cur.homeworkDone.filter((h) => !mine(h)), ...(beforeDone.length > 0 ? (curDone.length > 0 ? curDone : beforeDone) : [])],
+  }
+}
+
+/**
+ * Undo for time logged on a chunk (and, if `finished`, its check-off): take back the minutes the action added, newest
+ * entries first, leaving anything another device added since. If the action finished the chunk but the chunk is no longer
+ * finished the way the action left it (a merge kept the other device's finish), nothing changes.
+ */
+export function takeBackChunkWork(state: AppState, p: { chunkId: string; date: ISODate; minutes: number; finished: boolean }): AppState {
+  const found = state.tasks.flatMap((t) => t.chunks).find((c) => c.id === p.chunkId)
+  if (!found) return state
+  if (p.finished && !(found.done && found.doneOn === p.date)) return state
+  const workLog = takeOff(state.workLog, (w) => w.chunkId === p.chunkId && w.date === p.date, Math.max(0, p.minutes))
+  const sum = workLog.filter((w) => w.chunkId === p.chunkId).reduce((n, w) => n + w.minutes, 0)
+  return {
+    ...state,
+    workLog,
+    tasks: state.tasks.map((t) =>
+      t.chunks.some((c) => c.id === p.chunkId)
+        ? {
+            ...t,
+            chunks: t.chunks.map((c) => {
+              if (c.id !== p.chunkId) return c
+              const { doneOn: _drop, ...rest } = c
+              return p.finished ? { ...rest, done: false, loggedMin: sum } : { ...c, loggedMin: sum }
+            }),
+          }
+        : t,
+    ),
+  }
 }
 
 /** "Done" with an entered number of minutes: finish the chunk, or only log if clearly less than what is left. */

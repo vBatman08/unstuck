@@ -1,3 +1,4 @@
+import { normalizeState } from '../src/lib/backup.ts'
 import { withCors } from './cors.ts'
 import { fetchCalendar, validate } from './ics.ts'
 import { fetchGoogleKeys, verifyGoogleIdToken } from './google.ts'
@@ -78,6 +79,7 @@ async function sessionFor(env: Env, store: Store, deps: Deps, account: Account):
   }
 }
 
+const ID_RE = /^[a-z0-9-]{8,40}$/
 const MAX_PLAN = 1_500_000
 const LINK_TTL_SEC = 600
 const LINK_TRIES_PER_DAY = 30
@@ -246,10 +248,11 @@ async function route(request: Request, env: Env, store: Store | null, deps: Deps
     if (method === 'GET') {
       const sinceRaw = new URL(request.url).searchParams.get('since')
       const since = sinceRaw !== null && /^\d{1,15}$/.test(sinceRaw) ? Number(sinceRaw) : null
-      const p = await st.getPlan(account.sub)
-      if (!p) return json(200, { rev: 0, state: null })
-      if (p.rev === since) return json(200, { rev: p.rev })
-      return json(200, { rev: p.rev, state: JSON.parse(p.data) })
+      const client = new URL(request.url).searchParams.get('client')
+      const p = await st.getPlan(account.sub, client !== null && ID_RE.test(client) ? client : undefined)
+      if (!p) return json(200, { rev: 0, state: null, lastPut: null })
+      if (p.rev === since) return json(200, { rev: p.rev, unchanged: true, lastPut: p.lastPut })
+      return json(200, { rev: p.rev, state: JSON.parse(p.data), lastPut: p.lastPut })
     }
     // PUT
     const bytes = await readBytes(request, MAX_PLAN)
@@ -263,18 +266,22 @@ async function route(request: Request, env: Env, store: Store | null, deps: Deps
     const state = isObj(body) ? body.state : null
     const base = isObj(body) ? body.base : null
     if (typeof base !== 'number' || !Number.isSafeInteger(base) || base < 0) return fail(400, 'Bad plan.')
+    const client = isObj(body) ? body.client : null
+    const put = isObj(body) ? body.put : null
+    if (typeof client !== 'string' || typeof put !== 'string' || !ID_RE.test(client) || !ID_RE.test(put)) return fail(400, 'Bad plan.')
     if (!isObj(state) || state.schemaVersion !== 1 || !Array.isArray(state.tasks) || !Array.isArray(state.courses) || !Array.isArray(state.workLog)) {
       return fail(400, 'Bad plan.')
     }
     if (Array.isArray(state.feeds)) {
       for (const f of state.feeds) if (isObj(f)) delete f.url // secret calendar links never leave the device
     }
-    const rev = await st.putPlan(account.sub, base, JSON.stringify(state), new Date(deps.now()).toISOString())
+    if (!normalizeState(structuredClone(state)).ok) return fail(400, 'Bad plan.') // clients could not read it; the stored copy stays as sent
+    const rev = await st.putPlan(account.sub, base, JSON.stringify(state), new Date(deps.now()).toISOString(), client, put, deps.now())
     if (rev === null) {
-      const p = await st.getPlan(account.sub)
-      return json(409, p ? { rev: p.rev, state: JSON.parse(p.data) } : { rev: 0, state: null })
+      const p = await st.getPlan(account.sub, client)
+      return json(409, p ? { rev: p.rev, state: JSON.parse(p.data), lastPut: p.lastPut } : { rev: 0, state: null, lastPut: null })
     }
-    return json(200, { rev })
+    return json(200, { rev, lastPut: put })
   }
 
   if (path === '/api/link/claim') {

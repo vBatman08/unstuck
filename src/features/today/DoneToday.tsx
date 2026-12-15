@@ -2,6 +2,7 @@
 import type { DoneItem } from './logic'
 import { CheckCircle, Disclosure, useToast } from '../../ui'
 import { ItemRow } from '../items/ItemRow'
+import { restoreHomework } from '../items/pieces'
 import { fmtDate, fmtMin } from '../../engine/time'
 import { useStore } from '../../store'
 
@@ -22,10 +23,12 @@ export function DoneToday({ items, today }: { items: DoneItem[]; today: string }
         },
       })
     } else if (it.courseId !== undefined) {
-      const { courseId, minutes, date } = it
+      const { courseId, date } = it
+      const before = useStore.getState().state
       act.undoWork({ date, homeworkCourseId: courseId })
+      const after = useStore.getState().state
       toast.show(`Moved ${name} back to your to-do list.`, {
-        action: { label: 'Undo', onClick: () => (minutes > 0 ? act.completeHomework({ courseId, date, minutes }) : act.noHomework({ courseId, date })) },
+        action: { label: 'Undo', onClick: () => act.replaceAll(restoreHomework(useStore.getState().state, before, after, courseId, date)) },
       })
     }
   }

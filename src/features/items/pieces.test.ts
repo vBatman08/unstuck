@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Allocation, AppState, PlannedBlock } from '../../types'
+import { reducers as R } from '../../engine/actions'
 import { initialState } from '../../engine/initial'
 import {
   buildPiece,
@@ -10,7 +11,10 @@ import {
   pieceName,
   planCheckOff,
   planCheckOffAll,
+  homeworkMinutesToLog,
   plannedMinForTask,
+  restoreHomework,
+  takeBackChunkWork,
   shouldFinishChunk,
 } from './pieces'
 
@@ -158,5 +162,90 @@ describe('pieceRowTitle', () => {
   })
   it('says Homework for homework', () => {
     expect(pieceRowTitle({ ...base, kind: 'homework', title: 'Homework' })).toBe('Homework')
+  })
+})
+
+describe('homework that was partly logged before the check-off', () => {
+  const D = '2026-12-03'
+  const partly = (): AppState => ({ ...fixture(), workLog: [{ date: D, minutes: 10, homeworkCourseId: 'c1' }] })
+
+  it('passes the minutes already logged plus the new ones', () => {
+    expect(homeworkMinutesToLog(partly(), 'c1', D, 20)).toBe(30)
+    expect(homeworkMinutesToLog(fixture(), 'c1', D, 20)).toBe(20)
+    expect(homeworkMinutesToLog(partly(), 'c1', '2026-12-04', 20)).toBe(20)
+  })
+
+  it('checking off keeps the earlier minutes in the one entry the engine writes', () => {
+    const s = partly()
+    const done = R.completeHomework(s, { courseId: 'c1', date: D, minutes: homeworkMinutesToLog(s, 'c1', D, 20) })
+    expect(done.workLog).toEqual([{ date: D, minutes: 30, homeworkCourseId: 'c1' }])
+    expect(done.homeworkDone).toEqual([{ date: D, courseId: 'c1', loggedMin: 30 }])
+  })
+
+  it('Undo restores the earlier entry, not an empty day', () => {
+    const before = partly()
+    const done = R.completeHomework(before, { courseId: 'c1', date: D, minutes: homeworkMinutesToLog(before, 'c1', D, 20) })
+    const undone = restoreHomework(done, before, done, 'c1', D)
+    expect(undone.workLog).toEqual([{ date: D, minutes: 10, homeworkCourseId: 'c1' }])
+    expect(undone.homeworkDone).toEqual([])
+  })
+
+  it('Undo leaves other classes and days alone, and brings back a manual push', () => {
+    const other = { date: '2026-12-02', minutes: 5, homeworkCourseId: 'c1' }
+    const before: AppState = {
+      ...partly(),
+      workLog: [other, { date: D, minutes: 10, homeworkCourseId: 'c1' }],
+      pushLog: [{ date: D, minutes: 30, homeworkCourseId: 'c1', reason: 'manual' }],
+    }
+    const done = R.completeHomework(before, { courseId: 'c1', date: D, minutes: 40 })
+    expect(done.pushLog).toEqual([])
+    const undone = restoreHomework(done, before, done, 'c1', D)
+    expect(undone.pushLog).toEqual(before.pushLog)
+    expect(undone.workLog).toContainEqual(other)
+    expect(undone.workLog).toContainEqual({ date: D, minutes: 10, homeworkCourseId: 'c1' })
+    expect(undone.workLog).toHaveLength(2)
+  })
+  it('Undo after the other device added minutes takes back only the check-off\'s own', () => {
+    const before = partly() // 10 logged
+    const web = R.completeHomework(before, { courseId: 'c1', date: D, minutes: homeworkMinutesToLog(before, 'c1', D, 20) }) // 30, done
+    // The Mac adds 7 and the merge keeps both: 37.
+    const merged: AppState = {
+      ...web,
+      workLog: [{ date: D, minutes: 37, homeworkCourseId: 'c1' }],
+      homeworkDone: [{ date: D, courseId: 'c1', loggedMin: 37 }],
+    }
+    const undone = restoreHomework(merged, before, web, 'c1', D)
+    expect(undone.workLog.reduce((n, w) => n + w.minutes, 0)).toBe(17)
+    expect(undone.homeworkDone).toEqual([])
+  })
+})
+
+describe('Undo for time logged on a chunk', () => {
+  const D = '2026-12-02'
+  it('takes back only the minutes the action added, newest first', () => {
+    const s0 = R.logChunkTime(fixture(), { chunkId: 'k2', minutes: 10, date: D })
+    const s1 = R.logChunkTime(s0, { chunkId: 'k2', minutes: 20, date: D })
+    const u = takeBackChunkWork(s1, { chunkId: 'k2', date: D, minutes: 20, finished: false })
+    expect(u.workLog).toEqual([{ date: D, minutes: 10, chunkId: 'k2' }])
+    expect(u.tasks[0].chunks[1].loggedMin).toBe(10)
+  })
+
+  it('finish, then 20m from the Mac merged in, then Undo leaves the 20', () => {
+    const base = fixture()
+    const web = R.completeChunk(base, { chunkId: 'k2', date: D, minutes: 90 })
+    const merged: AppState = { ...web, workLog: [...web.workLog, { date: D, minutes: 20, chunkId: 'k2' }], tasks: web.tasks.map((t) => ({ ...t, chunks: t.chunks.map((c) => (c.id === 'k2' ? { ...c, loggedMin: 110 } : c)) })) }
+    const u = takeBackChunkWork(merged, { chunkId: 'k2', date: D, minutes: 90, finished: true })
+    expect(u.workLog.filter((w) => w.chunkId === 'k2').reduce((n, w) => n + w.minutes, 0)).toBe(20)
+    const c = u.tasks[0].chunks[1]
+    expect(c).toMatchObject({ done: false, loggedMin: 20 })
+    expect('doneOn' in c).toBe(false)
+  })
+
+  it('changes nothing when a merge kept the other device\'s finish instead', () => {
+    const base = fixture()
+    const web = R.completeChunk(base, { chunkId: 'k2', date: D, minutes: 90 })
+    const other = R.completeChunk(base, { chunkId: 'k2', date: '2026-12-01', minutes: 120 })
+    expect(takeBackChunkWork(other, { chunkId: 'k2', date: D, minutes: 90, finished: true })).toBe(other)
+    expect(web).not.toBe(other)
   })
 })

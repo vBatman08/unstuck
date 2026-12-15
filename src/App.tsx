@@ -2,6 +2,7 @@
 // First run shows Onboarding; afterwards Setup is one button in the header.
 import { Suspense, lazy, useEffect, useRef } from 'react'
 import { accountsAvailable, isSupporter, useAccount } from './lib/account'
+import { usePlanSync } from './lib/plansync/usePlanSync'
 import { useRoute, viewForRoute } from './lib/router'
 import { useNow, useStore } from './store'
 import { dateOf } from './engine/time'
@@ -33,6 +34,7 @@ export default function App() {
   const act = useStore((s) => s.act)
   const mainRef = useRef<HTMLElement>(null)
   const first = useRef(true)
+  usePlanSync()
 
   useEffect(() => {
     loadDemoFromUrl()

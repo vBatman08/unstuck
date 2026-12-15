@@ -7,6 +7,8 @@ import { buildMessages } from './engine/messages'
 import { computeSchedule, rollover } from './engine/schedule'
 import { dateOf, nowLocal } from './engine/time'
 import { normalizeState } from './lib/backup'
+import { SYNC_STOPPED_EVENT } from './lib/plansync/key'
+import { saveWithSyncFallback } from './lib/plansync/saveGuard'
 import type { AppState, CoachMessage, ISODateTime, Schedule } from './types'
 
 const KEY = 'unstuck:v1'
@@ -38,9 +40,10 @@ function loadState(): AppState {
 
 function saveState(state: AppState): void {
   try {
-    localStorage.setItem(KEY, JSON.stringify(state))
+    // Storage full: if a sync record is taking the room, sync stops here and the plan is saved anyway.
+    if (saveWithSyncFallback(localStorage, KEY, JSON.stringify(state)) === 'syncStopped') window.dispatchEvent(new Event(SYNC_STOPPED_EVENT))
   } catch {
-    // storage full or blocked
+    // storage blocked
   }
 }
 

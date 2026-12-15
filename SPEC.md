@@ -1182,6 +1182,17 @@ strings (JSON), never throws: on failure `{"error": "<short text>"}`. `now` is `
 - `finish(state, now, target, minutes)` → `{state, undo, message}`: log the minutes and finish.
 - `notFinished(state, now, target, minutes, extendMin)` → `{state, loggedMin, carryMin, message}`.
   Chunk: log the minutes; then if `extendMin > 0` make at least that much remain (`needMoreTime`)
-  and, if it no longer fits today, add it to today (`quickAddTime`); if 0, leave at least 10m.
+  and, if it no longer fits today, add it to today (`quickAddTime`); if 0, keep what is
+  left (at least 5m), and 10m only when the planned time is used up.
   Homework: log what leaves at least 5m open for today (or `extendMin`), return the rest as
   `carryMin`; the app adds it when the homework is finished.
+
+## Revision 9, section 5 — Knowing whether a save arrived (added after review)
+
+Why: merging adds both sides' logged minutes. If an upload is saved but its answer is lost, the device would later merge its own minutes in a second time. So a device must always be able to tell whether its last upload was saved.
+
+- Each device has a random `client` id (`[a-z0-9-]{8,40}`, made once; one per browser on the website, shared by its tabs; one per install on the Mac; a new one after erase or disconnect). Each upload has a new random `put` id (same format).
+- `PUT /api/plan { base, state, client, put }`. Both ids are required (400 without them; nothing else uses this route yet). The save and the note "client X's last accepted upload is Y" happen in ONE SQL statement: `puts` is a JSON text column, `SET data = ?, rev = rev + 1, puts = json_set(puts, '$."<client>"', ?) WHERE sub = ? AND rev = ?` (path passed as a bound value; client already validated). The saving client always moves to the end; when `puts` is longer than 8,000 characters only the 20 most recent other clients are kept. Table name is now `plan_sync` (the old empty `plans` table is dropped in the init batch; nobody has data in it).
+- Every answer that carries a state, the 409, and the `{ rev, unchanged }` answer of `GET ?since=` also carries `lastPut`: the last accepted `put` id for the client named in `?client=` on GET, or in the body on PUT (null if none). Sent back only for the caller's own client id.
+- Device side: before sending, save `pending: { put, state: <snapshot sent> }` with the sync record in the same write as everything else. If that write fails, do not send. A clear answer settles it: 200 → base = snapshot, rev = new rev, pending cleared. 409 or any later GET → if `lastPut === pending.put`, the upload WAS saved: use `pending.state` as the base for the merge; if not, it was not saved: keep the old base. Then clear pending, in the same write that stores the merged result. No answer, a cancelled request, a crash, sign-out of the same account and reconnecting all leave `pending` in place; the next step is then always a GET, never a new PUT.
+- A different account, erase, or turning sync off clears `pending`.

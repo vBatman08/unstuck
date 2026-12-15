@@ -1,10 +1,12 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Download, ExternalLink, Trash2, Upload } from 'lucide-react'
 import { IS_EXTENSION } from '../../ext/env'
 import { askSiteLazy, forgetExtensionDataLazy } from '../../ext/bridge/lazy'
 import { forgetDeviceId } from '../../lib/fetchFeed'
 import { useAccount } from '../../lib/account'
 import { useSync } from '../sync/syncStore'
+import { planSync } from '../../lib/plansync/planSync'
+import { useSyncStatus } from '../../lib/plansync/usePlanSync'
 import { downloadBackup, parseBackup } from '../../lib/backup'
 import { useNow, useStore } from '../../store'
 import type { AppState } from '../../types'
@@ -20,6 +22,9 @@ export function DataCard() {
   const [restore, setRestore] = useState<AppState | null>(null)
   const [error, setError] = useState('')
   const [erase, setErase] = useState(false)
+  const [eraseError, setEraseError] = useState('')
+  const erasing = useRef(false)
+  const syncOn = useSyncStatus().on
 
   const backup = () => {
     downloadBackup(state, now)
@@ -66,7 +71,10 @@ export function DataCard() {
               } else setError(r.error)
             }}
           />
-          <Button variant="danger" icon={<Trash2 aria-hidden="true" />} onClick={() => setErase(true)}>
+          <Button variant="danger" icon={<Trash2 aria-hidden="true" />} onClick={() => {
+              setEraseError('')
+              setErase(true)
+            }}>
             Erase everything
           </Button>
         </div>
@@ -112,7 +120,7 @@ export function DataCard() {
           setRestore(null)
         }}
       >
-        This replaces your classes, tasks, study times and settings with what is in the backup file. You can undo it for a few seconds afterwards, or download a backup of what you have now first.
+        This replaces your classes, tasks, study times and settings with what is in the backup file. You can undo it for a few seconds afterwards, or download a backup of what you have now first.{syncOn ? ' Your synced copy on the Unstuck server follows, so your Mac app gets this plan too.' : ''}
         <div className="set-gap">
           <Button variant="secondary" icon={<Download aria-hidden="true" />} onClick={backup}>
             Download a backup first
@@ -126,8 +134,21 @@ export function DataCard() {
         confirmLabel="Erase everything"
         danger
         onCancel={() => setErase(false)}
-        onConfirm={() => {
-          const prev = state
+        onConfirm={async () => {
+          if (erasing.current) return // a repeat click while this is still running
+          erasing.current = true
+          // The copy Undo will bring back is taken now, before anything is awaited.
+          const prev = useStore.getState().state
+          try {
+          // With sync on, the copy on the server goes first (it is what the Mac app would otherwise bring back).
+          // If that fails, nothing is erased.
+          if (syncOn) {
+            const r = await planSync.disable(true)
+            if (!r.ok) {
+              setEraseError(r.message)
+              return
+            }
+          }
           act.resetAll()
           // Also forget what this device kept for calendar link checks and sign out here. A supporter account on the server stays.
           forgetDeviceId()
@@ -137,9 +158,18 @@ export function DataCard() {
           if (IS_EXTENSION) void forgetExtensionDataLazy()
           setErase(false)
           undoTo(prev, 'Everything erased')
+          } finally {
+            erasing.current = false
+          }
         }}
       >
         This removes all your classes, tasks, study times, calendars and history from this browser. It also signs you out on this device and forgets the random id used for calendar link checks. It does not delete a supporter account. It cannot be recovered afterwards unless you have a backup.
+        {syncOn ? ' Your synced copy on the Unstuck server is deleted too, and sync turns off.' : ''}
+        {eraseError ? (
+          <p className="imp-error" role="alert">
+            {eraseError} Nothing was erased.
+          </p>
+        ) : null}
         <div className="set-gap">
           <Button variant="secondary" icon={<Download aria-hidden="true" />} onClick={backup}>
             Download a backup first

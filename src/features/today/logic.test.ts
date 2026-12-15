@@ -81,6 +81,17 @@ describe('today logic', () => {
     expect(items[2]).toMatchObject({ kind: 'homework', date: '2026-12-03', nothingAssigned: true })
   })
 
+  it('does not list partly logged homework as done', () => {
+    const s: AppState = {
+      ...initialState(),
+      courses: [{ id: 'c1', name: 'Econ', color: 2, dailyHomeworkMin: 30, homeworkDays: [1] }],
+      workLog: [{ date: '2026-12-02', minutes: 10, homeworkCourseId: 'c1' }],
+    }
+    expect(doneToday(s, '2026-12-02')).toEqual([])
+    const done = { ...s, homeworkDone: [{ date: '2026-12-02', courseId: 'c1', loggedMin: 10 }] }
+    expect(doneToday(done, '2026-12-02')).toHaveLength(1)
+  })
+
   it('shows homework checked off early with its logged minutes', () => {
     const s: AppState = {
       ...initialState(),

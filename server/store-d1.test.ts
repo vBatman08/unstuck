@@ -11,8 +11,9 @@ interface Sqlite {
 const sqliteName = 'node:sqlite'
 const { DatabaseSync } = (await import(/* @vite-ignore */ sqliteName)) as { DatabaseSync: new (path: string) => Sqlite }
 
-function fakeD1(): D1Database {
+function fakeD1(setupSql?: string): D1Database {
   const raw = new DatabaseSync(':memory:')
+  if (setupSql) raw.exec(setupSql)
   const make = (sql: string, args: unknown[] = []): D1Statement => ({
     bind: (...v) => make(sql, v),
     async first<T>() {
@@ -40,18 +41,77 @@ function fakeD1(): D1Database {
   }
 }
 
+const N = 1000
+
 describe('D1 store SQL (real SQLite)', () => {
   it('plans: insert, compare-and-set, stale base, delete', async () => {
     const s = createD1Store(fakeD1())
     expect(await s.getPlan('a')).toBeNull()
-    expect(await s.putPlan('a', 0, '{"x":1}', 't1')).toBe(1)
-    expect(await s.putPlan('a', 0, '{"x":2}', 't2')).toBeNull()
-    expect(await s.putPlan('a', 5, '{"x":2}', 't2')).toBeNull()
-    expect(await s.putPlan('a', 1, '{"x":3}', 't3')).toBe(2)
-    expect(await s.getPlan('a')).toEqual({ rev: 2, data: '{"x":3}', updated: 't3' })
-    expect(await s.putPlan('zz', 1, '{}', 't')).toBeNull() // base > 0 with nothing saved
+    expect(await s.putPlan('a', 0, '{"x":1}', 't1', 'client-aaaa', 'put-1-aaaa', N)).toBe(N)
+    expect(await s.putPlan('a', 0, '{"x":2}', 't2', 'client-aaaa', 'put-2-aaaa', N)).toBeNull()
+    expect(await s.putPlan('a', N + 5, '{"x":2}', 't2', 'client-aaaa', 'put-2-aaaa', N)).toBeNull()
+    expect(await s.putPlan('a', N, '{"x":3}', 't3', 'client-aaaa', 'put-3-aaaa', N)).toBe(N + 1)
+    expect(await s.getPlan('a')).toEqual({ rev: N + 1, data: '{"x":3}', updated: 't3', lastPut: null })
+    expect(await s.putPlan('zz', N, '{}', 't', 'client-aaaa', 'put-4-aaaa', N)).toBeNull() // base > 0 with nothing saved
+    expect(await s.getPlan('zz')).toBeNull()
     await s.deletePlan('a')
     expect(await s.getPlan('a')).toBeNull()
+  })
+  it('revisions never repeat after a delete', async () => {
+    const s = createD1Store(fakeD1())
+    expect(await s.putPlan('a', 0, '{}', 't', 'client-aaaa', 'put-1-aaaa', 1000)).toBe(1000)
+    expect(await s.putPlan('a', 1000, '{}', 't', 'client-aaaa', 'put-2-aaaa', 1001)).toBe(1001)
+    await s.deletePlan('a')
+    expect(await s.putPlan('a', 1001, '{}', 't', 'client-aaaa', 'put-3-aaaa', 2000)).toBeNull() // old base refused
+    expect(await s.putPlan('a', 0, '{}', 't', 'client-aaaa', 'put-3-aaaa', 2000)).toBe(2000)
+    expect((await s.getPlan('a'))?.rev).toBe(2000)
+  })
+  it('puts: first save and second save record it, a refused save leaves it alone, clients are kept apart', async () => {
+    const s = createD1Store(fakeD1())
+    const last = async (c: string) => (await s.getPlan('a', c))?.lastPut ?? null
+    expect(await s.putPlan('a', 0, '{}', 't', 'client-aaaa', 'put-1-aaaa', N)).toBe(N)
+    expect(await last('client-aaaa')).toBe('put-1-aaaa')
+    expect(await s.putPlan('a', N, '{}', 't', 'client-bbbb', 'put-2-bbbb', N)).toBe(N + 1)
+    expect(await last('client-aaaa')).toBe('put-1-aaaa')
+    expect(await last('client-bbbb')).toBe('put-2-bbbb')
+    expect(await last('client-cccc')).toBeNull()
+    expect(await s.putPlan('a', N, '{}', 't', 'client-aaaa', 'put-3-aaaa', N)).toBeNull() // 409: nothing recorded
+    expect(await s.putPlan('a', 0, '{}', 't', 'client-cccc', 'put-3-cccc', N)).toBeNull()
+    expect(await last('client-aaaa')).toBe('put-1-aaaa')
+    expect(await last('client-cccc')).toBeNull()
+    expect(await s.putPlan('a', N + 1, '{}', 't', 'client-aaaa', 'put-4-aaaa', N)).toBe(N + 2)
+    expect(await last('client-aaaa')).toBe('put-4-aaaa')
+    expect(await last('client-bbbb')).toBe('put-2-bbbb')
+    expect(await last('x"]; DROP')).toBeNull() // not a valid id: never used as a path
+  })
+  it('puts: past 8,000 characters the 20 most recently saving other clients are kept', async () => {
+    const db = fakeD1()
+    const s = createD1Store(db)
+    const id = (i: number) => `client-${String(i).padStart(4, '0')}-${'x'.repeat(20)}`
+    const put = (i: number) => `put-${String(i).padStart(4, '0')}-${'y'.repeat(20)}`
+    await s.putPlan('a', 0, '{}', 't', id(0), put(0), N)
+    let rev = N
+    const save = async (i: number) => { rev = (await s.putPlan('a', rev, '{}', 't', id(i), put(i), N))! }
+    const size = async () => (await db.prepare('SELECT puts FROM plan_sync WHERE sub = ?').bind('a').first<{ puts: string }>())!.puts.length
+    let n = 0
+    while ((await size()) <= 8000) await save(++n)
+    await save(0) // the oldest client saves again, so it counts as recent from here on
+    expect((await s.getPlan('a', id(0)))?.lastPut).toBe(put(0))
+    expect((await s.getPlan('a', id(n)))?.lastPut).toBe(put(n))
+    expect((await s.getPlan('a', id(n - 19)))?.lastPut).toBe(put(n - 19))
+    expect((await s.getPlan('a', id(n - 20)))?.lastPut).toBeNull()
+    while ((await size()) <= 8000) await save(++n)
+    await save(++n)
+    expect(await size()).toBeLessThan(2000)
+    expect((await s.getPlan('a', id(n)))?.lastPut).toBe(put(n))
+    expect((await s.getPlan('a', id(n - 20)))?.lastPut).toBe(put(n - 20))
+  })
+  it('an already-deployed database with the old empty plans table gets plan_sync and loses the old table', async () => {
+    const db = fakeD1('CREATE TABLE plans (sub TEXT PRIMARY KEY, rev INTEGER, data TEXT, updated TEXT)')
+    const s = createD1Store(db)
+    expect(await s.putPlan('a', 0, '{"x":1}', 't', 'client-aaaa', 'put-1-aaaa', N)).toBe(N)
+    expect((await s.getPlan('a', 'client-aaaa'))?.lastPut).toBe('put-1-aaaa')
+    expect(await db.prepare("SELECT name FROM sqlite_master WHERE name = 'plans'").first()).toBeNull()
   })
   it('links: replace, claim once, expiry, cleanup', async () => {
     const s = createD1Store(fakeD1())
@@ -70,7 +130,7 @@ describe('D1 store SQL (real SQLite)', () => {
   it('deleteAccount clears plans and links; counters still work', async () => {
     const s = createD1Store(fakeD1())
     await s.createAccount({ sub: 'a', email: 'a@x.com', code: 'C1', created: '2026-01-01' })
-    await s.putPlan('a', 0, '{}', 't')
+    await s.putPlan('a', 0, '{}', 't', 'client-aaaa', 'put-1-aaaa', N)
     await s.createLink('a', 'h', 9000, 0)
     await s.deleteAccount('a')
     expect(await s.getPlan('a')).toBeNull()

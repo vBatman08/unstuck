@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createSessionFor } from './app.ts'
 import { TIMEOUT_MS, USER_AGENT, fetchCalendar } from './ics.ts'
 import { verifyGoogleIdToken } from './google.ts'
@@ -521,11 +521,17 @@ describe('owner account', () => {
 
 describe('plan sync and link codes', () => {
   const owners = { OWNER_EMAILS: 'boss@example.com' }
-  const goodState = (extra: Record<string, unknown> = {}) => ({ schemaVersion: 1, tasks: [], courses: [], workLog: [], ...extra })
-  const put = (base: unknown, state: unknown, token?: string, headers: Record<string, string> = {}): RequestInit => ({
+  const goodState = (extra: Record<string, unknown> = {}) => ({
+    schemaVersion: 1, tasks: [], courses: [], weeklyBlocks: [], busy: [], feeds: [], workLog: [], homeworkDone: [], pushLog: [], ignoredUids: [], dayBlocks: {}, ...extra,
+  })
+  let putN = 0
+  beforeEach(() => {
+    putN = 0
+  })
+  const put = (base: unknown, state: unknown, token?: string, headers: Record<string, string> = {}, client = 'client-aaaa'): RequestInit => ({
     method: 'PUT',
     headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}), ...headers },
-    body: JSON.stringify({ base, state }),
+    body: JSON.stringify({ base, state, client, put: `put-${++putN}-xxxx` }),
   })
   const auth = (token: string, method = 'GET'): RequestInit => ({ method, headers: { Authorization: `Bearer ${token}` } })
   const owner = async (t: ReturnType<typeof setup>) => (await createSessionFor(t.env, t.store, t.full, { sub: 'o1', email: 'boss@example.com' })).token
@@ -548,23 +554,27 @@ describe('plan sync and link codes', () => {
   it('first save, read, since, stale base, delete', async () => {
     const t = setup(owners)
     const tok = await owner(t)
-    expect(await (await t.call('/api/plan', auth(tok))).json()).toEqual({ rev: 0, state: null })
+    expect(await (await t.call('/api/plan', auth(tok))).json()).toEqual({ rev: 0, state: null, lastPut: null })
     const s1 = goodState({ marker: 1 })
     const r1 = await t.call('/api/plan', put(0, s1, tok))
-    expect(await r1.json()).toEqual({ rev: 1 })
-    expect(await (await t.call('/api/plan', auth(tok))).json()).toEqual({ rev: 1, state: s1 })
-    expect(await (await t.call('/api/plan?since=1', auth(tok))).json()).toEqual({ rev: 1 })
-    expect(await (await t.call('/api/plan?since=0', auth(tok))).json()).toEqual({ rev: 1, state: s1 })
+    expect(await r1.json()).toMatchObject({ rev: NOW })
+    expect(await (await t.call('/api/plan', auth(tok))).json()).toEqual({ rev: NOW, state: s1, lastPut: null })
+    expect(await (await t.call('/api/plan?since=' + NOW, auth(tok))).json()).toEqual({ rev: NOW, unchanged: true, lastPut: null })
+    expect(await (await t.call('/api/plan?since=0', auth(tok))).json()).toEqual({ rev: NOW, state: s1, lastPut: null })
     // stale base: 0 again, and a base that is ahead
     const stale = await t.call('/api/plan', put(0, goodState({ marker: 2 }), tok))
     expect(stale.status).toBe(409)
-    expect(await stale.json()).toEqual({ rev: 1, state: s1 })
-    expect((await t.call('/api/plan', put(5, goodState(), tok))).status).toBe(409)
-    expect(await (await t.call('/api/plan', put(1, goodState({ marker: 3 }), tok))).json()).toEqual({ rev: 2 })
+    expect(await stale.json()).toEqual({ rev: NOW, state: s1, lastPut: 'put-1-xxxx' })
+    expect((await t.call('/api/plan', put(NOW + 5, goodState(), tok))).status).toBe(409)
+    expect(await (await t.call('/api/plan', put(NOW, goodState({ marker: 3 }), tok))).json()).toMatchObject({ rev: NOW + 1 })
     expect((await t.call('/api/plan', auth(tok, 'DELETE'))).status).toBe(204)
-    expect(await (await t.call('/api/plan', auth(tok))).json()).toEqual({ rev: 0, state: null })
-    expect((await t.call('/api/plan', put(1, goodState(), tok))).status).toBe(409)
-    expect(await (await t.call('/api/plan', put(0, goodState(), tok))).json()).toEqual({ rev: 1 })
+    expect(await (await t.call('/api/plan', auth(tok))).json()).toEqual({ rev: 0, state: null, lastPut: null })
+    expect((await t.call('/api/plan', put(NOW + 1, goodState(), tok))).status).toBe(409) // the old base is refused
+    expect((await t.call('/api/plan', put(NOW, goodState(), tok))).status).toBe(409)
+    t.clock.now += 5
+    const again = await (await t.call('/api/plan', put(0, goodState(), tok))).json()
+    expect(again.rev).toBe(NOW + 5)
+    expect(again.rev).toBeGreaterThan(NOW + 1) // never repeats an earlier revision
   })
 
   it('two saves at once with the same base: exactly one wins', async () => {
@@ -573,16 +583,51 @@ describe('plan sync and link codes', () => {
     const rs = await Promise.all([t.call('/api/plan', put(0, goodState({ a: 1 }), tok)), t.call('/api/plan', put(0, goodState({ a: 2 }), tok))])
     expect(rs.map((r) => r.status).sort()).toEqual([200, 409])
     await t.call('/api/plan', put(0, goodState(), tok)) // already 409
-    const rs2 = await Promise.all([t.call('/api/plan', put(1, goodState({ b: 1 }), tok)), t.call('/api/plan', put(1, goodState({ b: 2 }), tok))])
+    const rs2 = await Promise.all([t.call('/api/plan', put(NOW, goodState({ b: 1 }), tok)), t.call('/api/plan', put(NOW, goodState({ b: 2 }), tok))])
     expect(rs2.map((r) => r.status).sort()).toEqual([200, 409])
-    expect((await (await t.call('/api/plan', auth(tok))).json()).rev).toBe(2)
+    expect((await (await t.call('/api/plan', auth(tok))).json()).rev).toBe(NOW + 1)
+  })
+
+  it('records the last accepted put per client; a refused save records nothing', async () => {
+    const t = setup(owners)
+    const tok = await owner(t)
+    const body = (base: number, client: unknown, p: unknown) => ({ method: 'PUT', headers: { Authorization: `Bearer ${tok}` }, body: JSON.stringify({ base, state: goodState(), client, put: p }) })
+    const get = async (client: string) => (await (await t.call(`/api/plan?since=0&client=${client}`, auth(tok))).json()).lastPut
+    expect((await t.call('/api/plan', body(0, 'client-aaaa', 'put-one-aaaa'))).status).toBe(200)
+    expect((await t.call('/api/plan', body(NOW, 'client-bbbb', 'put-two-bbbb'))).status).toBe(200)
+    expect(await get('client-aaaa')).toBe('put-one-aaaa')
+    expect(await get('client-bbbb')).toBe('put-two-bbbb')
+    expect(await get('client-cccc')).toBeNull()
+    expect((await (await t.call('/api/plan?since=' + (NOW + 1) + '&client=client-aaaa', auth(tok))).json())).toEqual({ rev: NOW + 1, unchanged: true, lastPut: 'put-one-aaaa' })
+    const refused = await t.call('/api/plan', body(NOW, 'client-aaaa', 'put-three-aaa'))
+    expect(refused.status).toBe(409)
+    expect((await refused.json()).lastPut).toBe('put-one-aaaa')
+    expect(await get('client-aaaa')).toBe('put-one-aaaa')
+    expect(await (await t.call('/api/plan?since=0', auth(tok))).json()).toMatchObject({ lastPut: null }) // no client asked
+    for (const [c, p] of [[undefined, 'put-four-aaa'], ['client-aaaa', undefined], ['SHORT', 'put-four-aaa'], ['a"]b-cccccccc', 'put-four-aaa'], ['client-aaaa', 'x'.repeat(41)]]) {
+      expect((await t.call('/api/plan', body(NOW + 1, c, p))).status).toBe(400)
+    }
+    await t.call('/api/plan', auth(tok, 'DELETE'))
+    expect(await get('client-aaaa')).toBeNull()
+  })
+
+  it('refuses a plan the clients could not read (missing dayBlocks), storing nothing', async () => {
+    const t = setup(owners)
+    const tok = await owner(t)
+    const { dayBlocks: _d, ...noDay } = goodState()
+    expect((await t.call('/api/plan', put(0, noDay, tok))).status).toBe(400)
+    expect((await t.call('/api/plan', put(0, goodState({ tasks: [{ id: 5 }] }), tok))).status).toBe(400)
+    expect(await t.store.getPlan('o1')).toBeNull()
+    // newer unknown fields are stored as sent
+    await t.call('/api/plan', put(0, goodState({ newerField: { a: 1 } }), tok))
+    expect((await (await t.call('/api/plan', auth(tok))).json()).state.newerField).toEqual({ a: 1 })
   })
 
   it('refuses bad shapes and bases (400) and oversize plans (413) without echoing content', async () => {
     const t = setup(owners)
     const tok = await owner(t)
     const bad = [
-      put(0, null, tok), put(0, [], tok), put(0, { ...goodState(), schemaVersion: 2 }, tok), put(0, { schemaVersion: 1, tasks: [], courses: [] }, tok),
+      put(0, null, tok), put(0, [], tok), put(0, { ...goodState(), schemaVersion: 2 }, tok), put(0, { ...goodState(), workLog: undefined }, tok),
       put(0, { ...goodState(), tasks: {} }, tok), put('0', goodState(), tok), put(-1, goodState(), tok), put(1.5, goodState(), tok), put(undefined, goodState(), tok),
       { method: 'PUT', headers: { Authorization: `Bearer ${tok}` }, body: 'not json SECRET-PLAN-TEXT' },
     ]
@@ -603,9 +648,9 @@ describe('plan sync and link codes', () => {
   it('removes feed urls before storing', async () => {
     const t = setup(owners)
     const tok = await owner(t)
-    await t.call('/api/plan', put(0, goodState({ feeds: [{ id: 'f1', url: 'https://secret.example/feed.ics', name: 'Canvas' }] }), tok))
+    await t.call('/api/plan', put(0, goodState({ feeds: [{ id: 'f1', kind: 'canvas', label: 'Canvas', url: 'https://secret.example/feed.ics' }] }), tok))
     const got = await (await t.call('/api/plan', auth(tok))).json()
-    expect(got.state.feeds).toEqual([{ id: 'f1', name: 'Canvas' }])
+    expect(got.state.feeds).toEqual([{ id: 'f1', kind: 'canvas', label: 'Canvas' }])
     expect(JSON.stringify((await t.store.getPlan('o1'))?.data)).not.toContain('secret.example')
   })
 
@@ -690,7 +735,7 @@ describe('plan sync and link codes', () => {
     await t.call('/api/plan', put(0, goodState(), tok))
     const { code } = await newCode(t, tok)
     expect((await t.call('/api/me', auth(tok, 'DELETE'))).status).toBe(204)
-    expect(await t.store.getPlan('o1')).toBeNull()
+    expect(await t.store.getPlan('o1', 'client-aaaa')).toBeNull()
     expect(await t.store.claimLink(await sha(code), NOW)).toBeNull()
   })
 

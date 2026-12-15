@@ -54,9 +54,9 @@ export interface Store {
   /** Deletes counter rows for days before `day`. */
   purgeCountersBefore(day: string): Promise<void>
   /** The saved plan (data is the stored JSON text), or null. */
-  getPlan(sub: string): Promise<StoredPlan | null>
-  /** Atomic compare-and-set: stores only if the saved revision equals `base` (0 = nothing saved). Returns the new revision, or null when the base was stale. */
-  putPlan(sub: string, base: number, data: string, updated: string): Promise<number | null>
+  getPlan(sub: string, client?: string): Promise<StoredPlan | null>
+  /** Atomic compare-and-set: stores only if the saved revision equals `base` (0 = nothing saved). The same statement records `put` as the client's last accepted upload. Base 0 stores revision `nowMs` (so numbers never repeat after a delete); later saves add 1. Returns the new revision, or null when the base was stale (nothing recorded). `client` and `put` must already be validated. */
+  putPlan(sub: string, base: number, data: string, updated: string, client: string, put: string, nowMs: number): Promise<number | null>
   deletePlan(sub: string): Promise<void>
   /** Makes `hash` the account's only live link code (replacing any earlier one) and drops expired rows. `exp` is epoch ms. */
   createLink(sub: string, hash: string, exp: number, nowMs: number): Promise<void>
@@ -68,6 +68,8 @@ export interface StoredPlan {
   rev: number
   data: string
   updated: string
+  /** Last accepted put id of the `client` asked about, or null. */
+  lastPut: string | null
 }
 
 export interface GoogleKeys {

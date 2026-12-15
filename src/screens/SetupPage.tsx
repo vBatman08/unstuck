@@ -8,7 +8,10 @@ import { WeeklyBlocksEditor } from '../features/blocks/WeeklyBlocksEditor'
 import { CourseManager } from '../features/courses/CourseManager'
 import { AboutCard, APP_VERSION } from '../features/settings/AboutCard'
 import { DueRuleCard } from '../features/settings/DueRuleCard'
-import { dueRuleSummary, importSummary, supportSummary } from '../features/settings/setupSummaries'
+import { dueRuleSummary, importSummary, macSummary, supportSummary } from '../features/settings/setupSummaries'
+import { MacAppCard } from '../features/settings/MacAppCard'
+import { showMacApp } from '../features/settings/macApp'
+import { useSyncStatus } from '../lib/plansync/usePlanSync'
 import { LookCard } from '../features/settings/LookCard'
 import { RemindersCard } from '../features/settings/RemindersCard'
 import { SupportCard } from '../features/settings/SupportCard'
@@ -21,10 +24,10 @@ import { useSync } from '../features/sync/syncStore'
 import { useStore } from '../store'
 import { Button, Card, Disclosure, SectionHeader, THEMES, Text, isChristmasTheme, useEffectiveTheme } from '../ui'
 
-type SectionId = 'blocks' | 'classes' | 'import' | 'reminders' | 'duerule' | 'look' | 'support' | 'about'
-const IDS: SectionId[] = ['blocks', 'classes', 'import', 'reminders', 'duerule', 'look', 'support', 'about']
+type SectionId = 'blocks' | 'classes' | 'import' | 'reminders' | 'duerule' | 'look' | 'support' | 'mac' | 'about'
+const IDS: SectionId[] = ['blocks', 'classes', 'import', 'reminders', 'duerule', 'look', 'support', 'mac', 'about']
 // Friendly aliases for ?s=
-const ALIAS: Record<string, SectionId> = { study: 'blocks', times: 'blocks', courses: 'classes', due: 'duerule', 'due-date': 'duerule', privacy: 'about' }
+const ALIAS: Record<string, SectionId> = { study: 'blocks', times: 'blocks', courses: 'classes', due: 'duerule', 'due-date': 'duerule', privacy: 'about', 'mac-app': 'mac' }
 
 function wanted(route: string, s: string | null): SectionId | null {
   if (s) {
@@ -56,7 +59,7 @@ interface Section { id: SectionId; title: string; state: string; body: ReactNode
 const GROUPS: { title: string; hint?: string; ids: SectionId[] }[] = [
   { title: 'Core', hint: 'These make the plan work', ids: ['blocks', 'classes', 'import'] },
   { title: 'Preferences', ids: ['reminders', 'duerule'] },
-  { title: 'Extras', ids: ['look', 'support', 'about'] },
+  { title: 'Extras', ids: ['look', 'support', 'mac', 'about'] },
 ]
 
 export default function SetupPage() {
@@ -84,6 +87,8 @@ export default function SetupPage() {
   const imp = importSummary(feeds.length, tasks.filter((t) => t.source.type === 'canvas').length, busy.length, tasks.length, canvasConnected)
   const account = useAccount((s) => s.account)
   const supporterNow = isSupporter(account, dateOf(nowLocal()))
+  const syncStatus = useSyncStatus()
+  const showMac = showMacApp(account?.owner === true)
 
   const sections: Section[] = [
     {
@@ -112,6 +117,7 @@ export default function SetupPage() {
     { id: 'duerule', title: 'Due-date rule', state: dueRuleSummary(settings.earlyDueRule), body: <DueRuleCard /> },
     { id: 'look', title: 'Look', state: themeName, body: <LookCard /> },
     { id: 'support', title: 'Support this', state: supportSummary(account?.supporterUntil ?? null, account !== null, supporterNow, account?.owner === true), body: <SupportCard /> },
+    ...(showMac ? [{ id: 'mac' as const, title: 'Mac app', state: macSummary(syncStatus.on, syncStatus.phase), body: <MacAppCard /> }] : []),
     {
       id: 'about',
       title: 'About and privacy',
@@ -134,7 +140,8 @@ export default function SetupPage() {
           <Card>
             <div className="setup-list">
               {g.ids.map((id) => {
-                const s = sections.find((x) => x.id === id)!
+                const s = sections.find((x) => x.id === id)
+                if (!s) return null
                 const first = g.title === 'Core' && s.unset === true && firstUnset === id
                 return (
                   <div className={s.unset ? 'setup-item setup-item--unset' : 'setup-item'} key={s.id} id={`setup-${s.id}`}>

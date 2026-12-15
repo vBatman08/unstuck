@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { dueRuleSummary, fmtLongDate, importSummary, supportSummary } from './setupSummaries'
+import { dueRuleSummary, fmtLongDate, importSummary, macStateLine, macSummary, supportSummary, syncedAgo } from './setupSummaries'
 
 describe('dueRuleSummary', () => {
   it('says what the rule does when on', () => {
@@ -46,5 +46,24 @@ describe('importSummary with Canvas connected', () => {
   it('counts a connected Canvas as set up', () => {
     expect(importSummary(0, 0, 0, 0, true)).toEqual({ set: true, unused: false, text: 'Canvas connected' })
     expect(importSummary(0, 3, 1, 5, true).text).toBe('Canvas connected · 3 Canvas assignments · 1 busy time')
+  })
+})
+
+describe('Mac app row', () => {
+  it('summarises off, on and the two trouble states', () => {
+    expect(macSummary(false, 'off')).toBe('off')
+    expect(macSummary(true, 'idle')).toBe('on')
+    expect(macSummary(true, 'syncing')).toBe('on')
+    expect(macSummary(true, 'offline')).toBe('on · offline')
+    expect(macSummary(true, 'paused')).toBe('on · paused')
+  })
+  it('says when it last synced', () => {
+    const t = new Date(2026, 11, 14, 15, 5).getTime()
+    expect(syncedAgo(t, t + 10_000)).toBe('just now')
+    expect(syncedAgo(t, t + 60_000)).toBe('1 minute ago')
+    expect(syncedAgo(t, t + 5 * 60_000)).toBe('5 minutes ago')
+    expect(syncedAgo(t, t + 2 * 3600_000)).toBe('3:05pm')
+    expect(macStateLine(t, t + 5 * 60_000)).toBe('On. Last synced 5 minutes ago.')
+    expect(macStateLine(null, t)).toBe('On. Checking now.')
   })
 })

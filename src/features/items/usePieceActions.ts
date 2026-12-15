@@ -6,7 +6,7 @@ import { dateOf, fmtMin } from '../../engine/time'
 import { navigate } from '../../lib/router'
 import { useNow, useStore } from '../../store'
 import { useToast } from '../../ui'
-import { pieceName, planCheckOff, planCheckOffAll, shouldFinishChunk } from './pieces'
+import { homeworkMinutesToLog, pieceName, planCheckOff, planCheckOffAll, restoreHomework, shouldFinishChunk, takeBackChunkWork } from './pieces'
 import type { Piece } from './pieces'
 import { endTimerForPiece as endTimerFor } from '../today/sessionTarget'
 
@@ -40,31 +40,38 @@ export function usePieceActions(): PieceActions {
     const undoable = (message: string, undo: () => void) => toast.show(message, { action: { label: 'Undo', onClick: undo } })
     const ahead = (piece: Piece) => (piece.date > today ? ' Counted as work done today.' : '')
 
-    /** Undo for logged chunk time: remove today's entries, then put back what was there before. */
-    const undoLog = (chunkId: string, priorMin: number) => () => {
-      act.undoWork({ date: today, chunkId })
-      if (priorMin > 0) act.logChunkTime({ chunkId, minutes: priorMin, date: today })
+    /** Undo for logged chunk time: take back what this action added (newest first), nothing another device added since. */
+    const undoLog = (chunkId: string, before: AppState) => {
+      const after = useStore.getState().state
+      const chunkOf = (s: AppState) => s.tasks.flatMap((t) => t.chunks).find((c) => c.id === chunkId)
+      const minutes = loggedOn(after, chunkId, today) - loggedOn(before, chunkId, today)
+      const finished = chunkOf(before)?.done !== true && chunkOf(after)?.done === true
+      return () => act.replaceAll(takeBackChunkWork(useStore.getState().state, { chunkId, date: today, minutes, finished }))
     }
 
     const finishHomework = (piece: Piece, minutes: number) => {
       if (piece.courseId === undefined) return
       const { courseId, date } = piece
-      act.completeHomework({ courseId, date, minutes })
-      undoable(`Checked off ${pieceName(piece)}${minutes > 0 ? `, ${fmtMin(minutes)} logged` : ''}.${ahead(piece)}`, () =>
-        act.undoWork({ date, homeworkCourseId: courseId }),
+      // Minutes already logged for this class and day count too; Undo puts the earlier entry back.
+      const before = useStore.getState().state
+      const total = homeworkMinutesToLog(before, courseId, date, minutes)
+      act.completeHomework({ courseId, date, minutes: total })
+      const after = useStore.getState().state
+      undoable(`Checked off ${pieceName(piece)}${total > 0 ? `, ${fmtMin(total)} logged` : ''}.${ahead(piece)}`, () =>
+        act.replaceAll(restoreHomework(useStore.getState().state, before, after, courseId, date)),
       )
     }
 
     const log = (piece: Piece, minutes: number, finish: boolean) => {
       const chunkId = piece.chunkId
       if (chunkId === undefined) return
-      const prior = loggedOn(useStore.getState().state, chunkId, today)
+      const before = useStore.getState().state
       if (finish) act.completeChunk({ chunkId, minutes, date: today })
       else act.logChunkTime({ chunkId, minutes, date: today })
       const text = finish
         ? `Finished ${pieceName(piece)}${minutes > 0 ? `, ${fmtMin(minutes)} logged` : ''}.`
         : `Logged ${fmtMin(minutes)} on ${pieceName(piece)}.`
-      undoable(text + ahead(piece), undoLog(chunkId, prior))
+      undoable(text + ahead(piece), undoLog(chunkId, before))
     }
 
     return {
@@ -74,27 +81,30 @@ export function usePieceActions(): PieceActions {
         endTimerFor(piece)
         if (plan.type === 'completeHomework') return finishHomework(piece, plan.minutes)
         const chunkId = plan.chunkId
-        const prior = loggedOn(useStore.getState().state, chunkId, today)
+        const before = useStore.getState().state
         if (plan.type === 'completeChunk') {
           act.completeChunk({ chunkId, date: today })
-          undoable(`Finished ${pieceName(piece)}.${ahead(piece)}`, undoLog(chunkId, prior))
+          undoable(`Finished ${pieceName(piece)}.${ahead(piece)}`, undoLog(chunkId, before))
         } else {
           act.logChunkTime({ chunkId, minutes: plan.minutes, date: today })
-          undoable(`Logged ${fmtMin(plan.minutes)} on ${pieceName(piece)}.${ahead(piece)}`, undoLog(chunkId, prior))
+          undoable(`Logged ${fmtMin(plan.minutes)} on ${pieceName(piece)}.${ahead(piece)}`, undoLog(chunkId, before))
         }
       },
       checkOffAll(pieces) {
         const done = planCheckOffAll(pieces, today)
+        const before = useStore.getState().state
         let total = 0
         for (const d of done) {
-          act.completeHomework({ courseId: d.courseId, date: d.date, minutes: d.minutes })
-          total += d.minutes
+          const minutes = homeworkMinutesToLog(before, d.courseId, d.date, d.minutes)
+          act.completeHomework({ courseId: d.courseId, date: d.date, minutes })
+          total += minutes
         }
         if (done.length === 0) return
+        const after = useStore.getState().state
         pieces.forEach((p) => endTimerFor(p))
         undoable(
           `Checked off homework for ${done.length} ${done.length === 1 ? 'class' : 'classes'}${total > 0 ? `, ${fmtMin(total)} logged` : ''}.${ahead(pieces[0])}`,
-          () => done.forEach((d) => act.undoWork({ date: d.date, homeworkCourseId: d.courseId })),
+          () => act.replaceAll(done.reduce((s, d) => restoreHomework(s, before, after, d.courseId, d.date), useStore.getState().state)),
         )
       },
       logMore: (piece, minutes) => {
@@ -156,8 +166,12 @@ export function usePieceActions(): PieceActions {
         if (piece.courseId === undefined) return
         endTimerFor(piece)
         const { courseId, date } = piece
+        const before = useStore.getState().state
         act.noHomework({ courseId, date })
-        undoable(`Marked ${pieceName(piece)} as nothing assigned.`, () => act.undoWork({ date, homeworkCourseId: courseId }))
+        const after = useStore.getState().state
+        undoable(`Marked ${pieceName(piece)} as nothing assigned.`, () =>
+          act.replaceAll(restoreHomework(useStore.getState().state, before, after, courseId, date)),
+        )
       },
       openTask(piece) {
         if (piece.taskId !== undefined) navigate(`/tasks?open=${encodeURIComponent(piece.taskId)}`)

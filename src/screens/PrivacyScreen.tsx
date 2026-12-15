@@ -1,7 +1,7 @@
 // Route /privacy. Plain-English, short. Draft: not legally reviewed.
 import { CONTACT_EMAIL } from '../config'
 import { relayAvailable, relayIsOwnServer } from '../lib/fetchFeed'
-import { accountsAvailable } from '../lib/account'
+import { accountsAvailable, useAccount } from '../lib/account'
 import { IS_EXTENSION, SITE_URL } from '../ext/env'
 import '../features/settings/settings.css'
 import { Card, Text } from '../ui'
@@ -123,7 +123,23 @@ const SECTIONS: { title: string; body: string[]; list?: boolean }[] = [
   },
 ]
 
+// Shown only to a signed-in owner (Setup > Mac app). Everyone else's plan never leaves their device.
+const OWNER_SECTION: { title: string; body: string[]; list?: boolean } = {
+  title: 'Your synced plan (owner account)',
+  body: [
+    'If you turn on sync (Setup > Mac app), your classes, tasks, study times, logged work and settings are stored on the Unstuck server, under your account, so your Mac app and this page stay the same. Your theme, supporter status and calendar links stay on each device and are never stored there. The server runs on Cloudflare.',
+    'The plan is never logged or shown in an error message. The code that connects your Mac app is kept only in scrambled form, works once and expires after 10 minutes.',
+    'To delete the stored copy, use "Turn off and delete the copy on the server" in Setup > Mac app. Erase everything and Delete account delete it too.',
+  ],
+}
+
 export default function PrivacyScreen() {
+  const owner = useAccount((s) => s.account?.owner === true)
+  const sections = (() => {
+    if (!owner || IS_EXTENSION || !accountsAvailable()) return SECTIONS
+    const at = SECTIONS.findIndex((x) => x.title === 'What we never do')
+    return at < 0 ? [...SECTIONS, OWNER_SECTION] : [...SECTIONS.slice(0, at), OWNER_SECTION, ...SECTIONS.slice(at)]
+  })()
   return (
     <div className="setup">
       <a className="set-back" href="#/setup?s=about">
@@ -135,7 +151,7 @@ export default function PrivacyScreen() {
       </Text>
       <p className="set-note">Draft: have this checked before launch. It has not had a legal review.</p>
       <Card as="section">
-        {SECTIONS.map((s) => (
+        {sections.map((s) => (
           <div className="set-prose" key={s.title}>
             <h2>{s.title}</h2>
             {s.list ? (

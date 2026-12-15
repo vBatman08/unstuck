@@ -148,12 +148,14 @@ export function doneToday(state: AppState, today: ISODate): DoneItem[] {
     })
   }
 
+  // Partly logged homework (minutes logged, not checked off) is still to do, so it is not "done".
+  const checkedOff = new Set(state.homeworkDone.map((h) => `${h.courseId}|${h.date}`))
   for (const w of state.workLog) {
     if (w.date !== today) continue
     if (w.chunkId !== undefined) {
       const it = chunkItem(w.chunkId)
       if (it) it.minutes += w.minutes
-    } else if (w.homeworkCourseId !== undefined) {
+    } else if (w.homeworkCourseId !== undefined && checkedOff.has(`${w.homeworkCourseId}|${w.date}`)) {
       homeworkItem(w.homeworkCourseId, w.date, w.minutes)
     }
   }
